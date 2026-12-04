@@ -3,6 +3,7 @@ import os, json, time, urllib.request, urllib.parse, xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta, date
 from pathlib import Path
 import re
+import urllib.error
 
 out = {"updated": datetime.now(timezone.utc).isoformat(), "items": [], "errors": [], "coverage": "Latest 100 Form 4 filings, not exhaustive"}
 agent = os.environ.get("SEC_USER_AGENT", "").strip()
@@ -32,14 +33,26 @@ try:
     if not tickers:
         out["errors"].append("Targeted collection not configured")
     successful = 0
-    for ticker in tickers[:25]:
+    targeted_links = {}
+    targeted_counts = {}
+    for number, ticker in enumerate(tickers[:25], 1):
         try:
             if not re.fullmatch(r"[A-Z0-9.-]{1,15}", ticker):
                 raise ValueError("Invalid ticker")
             targeted = collect_feed({"action":"getcompany","CIK":ticker,"type":"4","owner":"include","count":40,"output":"atom"})
             entries.extend(targeted)
             successful += 1
-        except Exception:
+            targeted_counts[number] = 0
+            for entry in targeted:
+                link = entry.find("{http://www.w3.org/2005/Atom}link")
+                if link is not None and link.get("href"):
+                    targeted_links.setdefault(link.get("href"), set()).add(number)
+            print(f"Targeted feed #{number}: OK, {len(targeted)} filings")
+        except Exception as e:
+            reason = type(e).__name__
+            if isinstance(e, urllib.error.HTTPError):
+                reason += f" HTTP {e.code}"
+            print(f"Targeted feed #{number}: FAILED ({reason})")
             out["errors"].append("Targeted feed unavailable")
     print(f"Targeted feeds completed: {successful}/{len(tickers[:25])}")
     seen = set()
@@ -65,11 +78,15 @@ try:
                 kind = val(tx,"transactionCoding/transactionCode")
                 if kind not in ("P","S"):
                     continue
+                for number in targeted_links.get(href, ()):
+                    targeted_counts[number] += 1
                 out["items"].append({"company":val(doc,"issuer/issuerName"),"ticker":val(doc,"issuer/issuerTradingSymbol"),"owner": "; ".join(val(o,"reportingOwnerId/rptOwnerName") for o in owners),"role":"; ".join(val(o,"reportingOwnerRelationship/officerTitle") or ("Director" if val(o,"reportingOwnerRelationship/isDirector") in ("1","true") else "Other reporting owner") for o in owners),"date":val(tx,"transactionDate/value"),"kind":kind,"shares":val(tx,"transactionAmounts/transactionShares/value"),"price":val(tx,"transactionAmounts/transactionPricePerShare/value"),"url":href})
         except Exception as e:
             out["errors"].append(type(e).__name__ + ": filing unavailable")
+    for number, count in targeted_counts.items():
+        print(f"Targeted feed #{number}: {count} parsed P/S transactions before history filtering")
 except Exception as e:
-    out["errors"].append(str(e))
+    out["errors"].append(type(e).__name__ + ": collection failed")
 history = Path("history/insider.json")
 cutoff = datetime.now(timezone.utc).date() - timedelta(days=29)
 previous = []
