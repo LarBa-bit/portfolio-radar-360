@@ -18,8 +18,13 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - run: python3 scripts/news.py
-      - run: mkdir -p site && cp index.html news.json site/
+      - name: Collect market news
+        run: python3 scripts/news.py
+      - name: Collect insider transactions
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: python3 scripts/insider.py
+      - run: mkdir -p site && cp index.html news.json insider.json site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
