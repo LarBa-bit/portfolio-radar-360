@@ -1,0 +1,49 @@
+"""Limited market-wide SEC Form 4 sample; no portfolio data."""
+import os, json, time, urllib.request, urllib.parse, xml.etree.ElementTree as ET
+from datetime import datetime, timezone
+from pathlib import Path
+import re
+
+out = {"updated": datetime.now(timezone.utc).isoformat(), "items": [], "errors": [], "coverage": "Latest 40 Form 4 filings, not exhaustive"}
+agent = os.environ.get("SEC_USER_AGENT", "").strip()
+def get(url):
+    if urllib.parse.urlparse(url).hostname != "www.sec.gov":
+        raise ValueError("Unexpected host")
+    time.sleep(0.25)
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": agent, "Accept-Encoding": "identity"}), timeout=12) as r:
+        return r.read(4000000)
+def val(node, path):
+    return node.findtext(path, default="").strip()
+try:
+    if not agent or "@" not in agent:
+        raise ValueError("SEC_USER_AGENT contact not configured")
+    root = ET.fromstring(get("https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=4&owner=only&count=40&output=atom"))
+    entries = root.findall("{http://www.w3.org/2005/Atom}entry")
+    if not entries:
+        raise ValueError("No feed entries")
+    seen = set()
+    for entry in entries:
+        href = entry.find("{http://www.w3.org/2005/Atom}link").get("href")
+        if href in seen:
+            continue
+        seen.add(href)
+        try:
+            html = get(href).decode("utf-8", "replace")
+            paths = re.findall(r'href="([^"]+\.xml)"', html, re.I)
+            paths = [p for p in paths if "/Archives/" in p and "/xsl" not in p]
+            if not paths:
+                raise ValueError("XML not found")
+            doc = ET.fromstring(get(urllib.parse.urljoin(href, paths[0])))
+            if doc.tag != "ownershipDocument":
+                raise ValueError("Unexpected XML")
+            owners = doc.findall("reportingOwner")
+            for tx in doc.findall("nonDerivativeTable/nonDerivativeTransaction"):
+                kind = val(tx,"transactionCoding/transactionCode")
+                if kind not in ("P","S"):
+                    continue
+                out["items"].append({"company":val(doc,"issuer/issuerName"),"ticker":val(doc,"issuer/issuerTradingSymbol"),"owner": "; ".join(val(o,"reportingOwnerId/rptOwnerName") for o in owners),"role":"; ".join(val(o,"reportingOwnerRelationship/officerTitle") or ("Director" if val(o,"reportingOwnerRelationship/isDirector") in ("1","true") else "Other reporting owner") for o in owners),"date":val(tx,"transactionDate/value"),"kind":kind,"shares":val(tx,"transactionAmounts/transactionShares/value"),"price":val(tx,"transactionAmounts/transactionPricePerShare/value"),"url":href})
+        except Exception as e:
+            out["errors"].append(type(e).__name__ + ": filing unavailable")
+except Exception as e:
+    out["errors"].append(str(e))
+Path("insider.json").write_text(json.dumps(out,ensure_ascii=False),encoding="utf-8")
