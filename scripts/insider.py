@@ -17,13 +17,37 @@ def val(node, path):
 try:
     if not agent or "@" not in agent:
         raise ValueError("SEC_USER_AGENT contact not configured")
-    root = ET.fromstring(get("https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=4&owner=only&count=100&output=atom"))
-    entries = root.findall("{http://www.w3.org/2005/Atom}entry")
-    if not entries:
-        raise ValueError("No feed entries")
+    entries = []
+    def collect_feed(params):
+        url = "https://www.sec.gov/cgi-bin/browse-edgar?" + urllib.parse.urlencode(params)
+        root = ET.fromstring(get(url))
+        return root.findall("{http://www.w3.org/2005/Atom}entry")
+    try:
+        entries.extend(collect_feed({"action":"getcurrent","type":"4","owner":"only","count":100,"output":"atom"}))
+        if not entries:
+            out["errors"].append("Market feed empty")
+    except Exception:
+        out["errors"].append("Market feed unavailable")
+    tickers = list(dict.fromkeys(t.strip().upper() for t in os.environ.get("SEC_WATCHLIST","").split(",") if t.strip()))
+    if not tickers:
+        out["errors"].append("Targeted collection not configured")
+    successful = 0
+    for ticker in tickers[:25]:
+        try:
+            if not re.fullmatch(r"[A-Z0-9.-]{1,15}", ticker):
+                raise ValueError("Invalid ticker")
+            targeted = collect_feed({"action":"getcompany","CIK":ticker,"type":"4","owner":"include","count":40,"output":"atom"})
+            entries.extend(targeted)
+            successful += 1
+        except Exception:
+            out["errors"].append("Targeted feed unavailable")
+    print(f"Targeted feeds completed: {successful}/{len(tickers[:25])}")
     seen = set()
     for entry in entries:
-        href = entry.find("{http://www.w3.org/2005/Atom}link").get("href")
+        link = entry.find("{http://www.w3.org/2005/Atom}link")
+        if link is None or not link.get("href"):
+            continue
+        href = link.get("href")
         if href in seen:
             continue
         seen.add(href)
@@ -62,7 +86,7 @@ for item in previous + out["items"]:
     key = (accession.group() if accession else item["url"], *[item.get(k) for k in ("company","owner","date","kind","shares","price")])
     merged[key] = item
 out["items"] = sorted(merged.values(), key=lambda x: x["date"], reverse=True)
-out["coverage"] = "Rolling 30 calendar days of collected SEC samples, not exhaustive"
+out["coverage"] = "Rolling 30 calendar days of collected market and targeted SEC samples, not exhaustive"
 history.parent.mkdir(exist_ok=True)
 history.write_text(json.dumps(out,ensure_ascii=False),encoding="utf-8")
 Path("insider.json").write_text(json.dumps(out,ensure_ascii=False),encoding="utf-8")
