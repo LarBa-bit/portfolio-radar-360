@@ -34,6 +34,13 @@ def filing_get(url):
 
 def load_ownership(href):
     html = filing_get(href).decode("utf-8", "replace")
+    # SEC filing detail header identifies the actual submission type.
+    form = re.search(r'class=["']formName["'][^>]*>\s*Form\s+([A-Z0-9/-]+)\s*(?:-|<)', html, re.I)
+    if form:
+        form_type = form.group(1).upper()
+        if form_type not in ("4", "4/A"):
+            print(f"Skipping non-Form-4 filing ({form_type}): {href}")
+            return None
     paths = re.findall(r'href=["\']([^"\']+\.xml)["\']', html, re.I)
     candidates = []
     for path in paths:
@@ -122,6 +129,13 @@ try:
         seen.add(href)
         try:
             doc = load_ownership(href)
+            if doc is None:
+                continue
+            if val(doc, "documentType").upper() not in ("4", "4/A"):
+                if val(doc, "documentType"):
+                    print(f"Skipping non-Form-4 ownership document: {href}")
+                    continue
+                raise ValueError("Missing ownership document type")
             owners = doc.findall("reportingOwner")
             for tx in doc.findall("nonDerivativeTable/nonDerivativeTransaction"):
                 kind = val(tx,"transactionCoding/transactionCode")
