@@ -2,7 +2,7 @@ name: Market news
 on:
   workflow_dispatch:
   schedule:
-    - cron: '17 5,11,15,19 * * *'
+    - cron: '17 */2 * * *'
 permissions:
   contents: read
   pages: write
