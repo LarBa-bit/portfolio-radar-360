@@ -11,7 +11,7 @@
 <body>
 <small>PERSONAL MARKET INTELLIGENCE</small>
 <h1>Portfolio Radar 360</h1>
-<p>Version 0.9 · Nachrichten-Ampel und Insider-Radar</p>
+<p>Version 1.0 · Insider-Transaktionswerte</p>
 <nav>
 <button data-tab="dashboard">Übersicht</button>
 <button data-tab="portfolio">Portfolio</button>
@@ -42,6 +42,13 @@ async function loadInsider(target,metric){
    if(seen.has(key))return false;
    seen.add(key);return true;
   });
+  function value(x){
+   if(!String(x.shares??'').trim()||!String(x.price??'').trim())return null;
+   const shares=Number(x.shares),price=Number(x.price),v=shares*price;
+   return shares>0&&price>=0&&Number.isFinite(v)?v:null;
+  }
+  const large=x=>value(x)!==null&&value(x)>=100000;
+  const money=new Intl.NumberFormat('de-DE',{style:'currency',currency:'USD'});
   const errors=Array.isArray(data.errors)?data.errors:[];
   if(metric)metric.textContent=errors.length?'—':String(rows.length);
   target.replaceChildren();
@@ -49,16 +56,29 @@ async function loadInsider(target,metric){
   info.textContent='SEC Form 4 · Datenstand: '+new Date(data.updated).toLocaleString('de-DE')+' · '+rows.length+' unterschiedliche Datensätze'+(errors.length?' · Teilabruf oder Abruf fehlgeschlagen':'');
   target.append(info);
   const note=document.createElement('p');note.className='muted';
-  note.textContent='Stichprobe der letzten 40 Form-4-Meldungen, nicht vollständig. P/S bezeichnet gemeldete Käufe/Verkäufe. Identische Datensätze werden zusammengefasst; keine Anlageempfehlung.';
+  note.textContent='Stichprobe der letzten 40 Form-4-Meldungen, nicht vollständig. P/S bezeichnet gemeldete Käufe/Verkäufe. Identische Datensätze werden zusammengefasst. Werte = Aktienanzahl × gemeldeter Stückpreis; Großgeschäft ab 100.000 USD. Beträge sind keine Anlageempfehlung.';
   target.append(note);
+  const metrics=document.createElement('div');metrics.className='metrics';
+  for(const [label,count] of [['Käufe',rows.filter(x=>x.kind==='P').length],['Verkäufe',rows.filter(x=>x.kind==='S').length],['Großgeschäfte',rows.filter(large).length]]){
+   const m=document.createElement('div'),b=document.createElement('b'),t=document.createElement('span');
+   m.className='metric';b.textContent=count;t.textContent=label;m.append(b,t);metrics.append(m);
+  }
+  target.append(metrics);
   const filter=document.createElement('select');
   for(const [v,t] of [['all','Alle Insidergeschäfte'],['match','Meine Watchlist'],['P','Käufe'],['S','Verkäufe']]){
    const o=document.createElement('option');o.value=v;o.textContent=t;filter.append(o);
   }
-  const list=document.createElement('div');target.append(filter,list);
+  const sort=document.createElement('select');sort.setAttribute('aria-label','Insider-Sortierung');
+  for(const [v,t] of [['date','Neueste zuerst'],['value','Größter Transaktionswert']]){
+   const o=document.createElement('option');o.value=v;o.textContent=t;sort.append(o);
+  }
+  filter.setAttribute('aria-label','Insider-Filter');
+  const controls=document.createElement('div');controls.className='feedfilters';controls.append(filter,sort);
+  const list=document.createElement('div');target.append(controls,list);
   function render(){
    list.replaceChildren();
    const selected=rows.filter(x=>filter.value==='all'||(filter.value==='match'?stocks.some(s=>matches(String(x.company||''),s)||String(x.ticker||'').toLowerCase()===s.toLowerCase()):x.kind===filter.value));
+   selected.sort((a,b)=>sort.value==='value'?((value(b)??-1)-(value(a)??-1)):String(b.date||'').localeCompare(String(a.date||'')));
    if(!selected.length)list.textContent='Keine passenden Datensätze in dieser Stichprobe.';
    for(const x of selected){
     const a=document.createElement('article'),tag=document.createElement('span'),n=document.createElement('strong'),meta=document.createElement('small');
@@ -66,11 +86,13 @@ async function loadInsider(target,metric){
     n.textContent=String(x.company||'')+' ('+String(x.ticker||'')+')';
     meta.textContent=[x.owner,x.role,x.date,x.shares+' Aktien',x.price+' USD'].join(' · ');
     a.append(tag,n,meta);
+    const amount=document.createElement('span');amount.textContent=value(x)===null?'Wert unbekannt':money.format(value(x));amount.className='signal '+(large(x)?'watch':'neutral');a.append(amount);
+    if(large(x)){const flag=document.createElement('span');flag.className='signal watch';flag.textContent=x.kind==='P'?'Großkauf':'Großverkauf';a.append(flag)}
     try{const u=new URL(x.url);if(u.protocol==='https:'&&u.hostname==='www.sec.gov')a.append(link('SEC-Original',u.href))}catch{}
     list.append(a);
    }
   }
-  filter.onchange=render;render();
+  filter.onchange=render;sort.onchange=render;render();
  }catch(e){if(metric)metric.textContent='—';target.textContent='Insiderdaten nicht verfügbar.'}
 }
 
