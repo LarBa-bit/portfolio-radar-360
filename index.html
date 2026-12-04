@@ -11,7 +11,7 @@
 <body>
 <small>PERSONAL MARKET INTELLIGENCE</small>
 <h1>Portfolio Radar 360</h1>
-<p>Version 1.1 · Insider-Historie</p>
+<p>Version 1.2 · Insider-Cluster</p>
 <nav>
 <button data-tab="dashboard">Übersicht</button>
 <button data-tab="portfolio">Portfolio</button>
@@ -78,13 +78,41 @@ async function loadInsider(target,metric){
    const o=document.createElement('option');o.value=v;o.textContent=t;period.append(o);
   }
   controls.append(filter,sort,period);
-  const list=document.createElement('div');target.append(controls,list);
+  const clusters=document.createElement('div');
+  const list=document.createElement('div');target.append(controls,clusters,list);
+  function renderClusters(selected){
+   clusters.replaceChildren();
+   const h=document.createElement('h3');h.textContent='Insider-Cluster · letzte 7 Kalendertage';clusters.append(h);
+   const note=document.createElement('p');note.className='muted';note.textContent='Mindestens zwei unterschiedliche gemeldete Einzelpersonen je Unternehmen und Handelsrichtung. Nur erfasste Stichproben im gewählten Filter; gemeinsame Meldungen werden für Cluster nicht gezählt. Verkäufe können geplant sein. Kein Handelssignal.';clusters.append(note);
+   const d=new Date();d.setUTCDate(d.getUTCDate()-6);const min=d.toISOString().slice(0,10);
+   const groups=new Map();
+   for(const x of selected){
+    const owner=String(x.owner||'').trim();const ticker=String(x.ticker||'').trim().toUpperCase();
+    if(!owner||owner.includes(';')||!ticker||String(x.date||'')<min)continue;
+    const key=JSON.stringify([ticker,normalize(String(x.company||'')),x.kind]);
+    if(!groups.has(key))groups.set(key,{company:x.company,ticker,kind:x.kind,owners:new Set(),items:[]});
+    const g=groups.get(key);g.owners.add(normalize(owner));g.items.push(x);
+   }
+   const found=[...groups.values()].filter(g=>g.owners.size>=2).sort((a,b)=>b.owners.size-a.owners.size);
+   if(!found.length){const p=document.createElement('p');p.textContent='Keine Cluster in den gefilterten Stichproben.';clusters.append(p)}
+   for(const g of found){
+    const a=document.createElement('article'),tag=document.createElement('span'),n=document.createElement('strong'),meta=document.createElement('small');
+    tag.className='signal '+(g.kind==='P'?'positive':'negative');tag.textContent=g.kind==='P'?'Kaufcluster':'Verkaufscluster';
+    n.textContent=g.company+' ('+g.ticker+')';
+    const known=g.items.map(value).filter(v=>v!==null);
+    meta.textContent=g.owners.size+' unterschiedliche Insider · '+g.items.length+' Transaktionen · '+(known.length?money.format(known.reduce((a,b)=>a+b,0)):'Wert unbekannt')+(known.length<g.items.length?' · Teilwert':'');
+    a.append(tag,n,meta);clusters.append(a);
+   }
+  }
   function render(){
    list.replaceChildren();
    const selected=rows.filter(x=>filter.value==='all'||(filter.value==='match'?stocks.some(s=>matches(String(x.company||''),s)||String(x.ticker||'').toLowerCase()===s.toLowerCase()):x.kind===filter.value));
    const cutoff=new Date();cutoff.setUTCDate(cutoff.getUTCDate()-Number(period.value)+1);
    const minDate=cutoff.toISOString().slice(0,10);
    for(let i=selected.length-1;i>=0;i--)if(String(selected[i].date||'')<minDate)selected.splice(i,1);
+   const counts=[selected.filter(x=>x.kind==='P').length,selected.filter(x=>x.kind==='S').length,selected.filter(large).length];
+   counts.forEach((count,i)=>metrics.children[i].firstChild.textContent=String(count));
+   renderClusters(selected);
    selected.sort((a,b)=>sort.value==='value'?((value(b)??-1)-(value(a)??-1)):String(b.date||'').localeCompare(String(a.date||'')));
    if(!selected.length)list.textContent='Keine passenden Datensätze in dieser Stichprobe.';
    for(const x of selected){
