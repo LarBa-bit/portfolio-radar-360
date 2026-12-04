@@ -7,11 +7,11 @@ import urllib.error
 
 out = {"updated": datetime.now(timezone.utc).isoformat(), "items": [], "errors": [], "coverage": "Latest 100 Form 4 filings, not exhaustive"}
 agent = os.environ.get("SEC_USER_AGENT", "").strip()
-def get(url):
+def get(url, timeout=12):
     if urllib.parse.urlparse(url).hostname != "www.sec.gov":
         raise ValueError("Unexpected host")
     time.sleep(0.25)
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": agent, "Accept-Encoding": "identity"}), timeout=12) as r:
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": agent, "Accept-Encoding": "identity"}), timeout=timeout) as r:
         return r.read(4000000)
 def val(node, path):
     return node.findtext(path, default="").strip()
@@ -19,9 +19,9 @@ try:
     if not agent or "@" not in agent:
         raise ValueError("SEC_USER_AGENT contact not configured")
     entries = []
-    def collect_feed(params):
+    def collect_feed(params, timeout=12):
         url = "https://www.sec.gov/cgi-bin/browse-edgar?" + urllib.parse.urlencode(params)
-        root = ET.fromstring(get(url))
+        root = ET.fromstring(get(url, timeout=timeout))
         return root.findall("{http://www.w3.org/2005/Atom}entry")
     try:
         entries.extend(collect_feed({"action":"getcurrent","type":"4","owner":"only","count":100,"output":"atom"}))
@@ -39,7 +39,17 @@ try:
         try:
             if not re.fullmatch(r"[A-Z0-9.-]{1,15}", ticker):
                 raise ValueError("Invalid ticker")
-            targeted = collect_feed({"action":"getcompany","CIK":ticker,"type":"4","owner":"include","count":40,"output":"atom"})
+            for attempt in range(3):
+                try:
+                    targeted = collect_feed({"action":"getcompany","CIK":ticker,"type":"4","owner":"include","count":40,"output":"atom"}, timeout=25)
+                    break
+                except (TimeoutError, urllib.error.URLError) as e:
+                    is_timeout = isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError)
+                    if not is_timeout or attempt == 2:
+                        raise
+                    delay = 3 * (2 ** attempt)
+                    print(f"Targeted feed #{number}: timeout, retry {attempt + 1}/2 in {delay}s")
+                    time.sleep(delay)
             entries.extend(targeted)
             successful += 1
             targeted_counts[number] = 0
