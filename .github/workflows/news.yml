@@ -18,8 +18,12 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Test risk engine
+        run: python3 scripts/risk.py --self-test
       - name: Collect market news
         run: python3 scripts/news.py
+      - name: Collect risk research hints
+        run: python3 scripts/risk.py
       - name: Restore insider history
         uses: actions/cache/restore@v4
         with:
@@ -37,7 +41,7 @@ jobs:
         with:
           path: history/insider.json
           key: insider-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
-      - run: mkdir -p site && cp index.html news.json insider.json site/
+      - run: mkdir -p site && cp index.html news.json insider.json risk.json site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
