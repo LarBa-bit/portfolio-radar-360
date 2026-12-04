@@ -13,6 +13,52 @@ def get(url, timeout=12):
     time.sleep(0.25)
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": agent, "Accept-Encoding": "identity"}), timeout=timeout) as r:
         return r.read(4000000)
+def filing_get(url):
+    for attempt in range(3):
+        try:
+            return get(url)
+        except (TimeoutError, urllib.error.URLError) as e:
+            if isinstance(e, urllib.error.HTTPError) and e.code not in (408, 429, 500, 502, 503, 504):
+                raise
+            if attempt == 2:
+                raise
+            delay = 3 * (2 ** attempt)
+            if isinstance(e, urllib.error.HTTPError):
+                retry_after = e.headers.get("Retry-After", "")
+                if retry_after.isdigit():
+                    delay = max(delay, int(retry_after))
+                if delay > 120:
+                    raise
+            print(f"Filing request retry {attempt + 1}/2 in {delay}s: {url}")
+            time.sleep(delay)
+
+def load_ownership(href):
+    html = filing_get(href).decode("utf-8", "replace")
+    paths = re.findall(r'href=["\']([^"\']+\.xml)["\']', html, re.I)
+    candidates = []
+    for path in paths:
+        url = urllib.parse.urljoin(href, path)
+        parsed = urllib.parse.urlparse(url)
+        if parsed.hostname != "www.sec.gov" or not parsed.path.startswith("/Archives/"):
+            continue
+        # SEC rendered XML links contain an xslF345X directory.
+        raw_path = re.sub(r"/xsl[^/]+/", "/", parsed.path, flags=re.I)
+        raw_url = parsed._replace(path=raw_path).geturl()
+        if raw_url not in candidates:
+            candidates.append(raw_url)
+    if not candidates:
+        raise ValueError("XML not found")
+    failures = []
+    for url in candidates:
+        try:
+            doc = ET.fromstring(filing_get(url))
+            if doc.tag == "ownershipDocument":
+                return doc
+            failures.append("Unexpected XML")
+        except (ET.ParseError, TimeoutError, urllib.error.URLError, ValueError) as e:
+            failures.append(f"{type(e).__name__}: {e}")
+    raise ValueError("No usable ownership XML: " + "; ".join(failures))
+
 def val(node, path):
     return node.findtext(path, default="").strip()
 try:
@@ -75,14 +121,7 @@ try:
             continue
         seen.add(href)
         try:
-            html = get(href).decode("utf-8", "replace")
-            paths = re.findall(r'href="([^"]+\.xml)"', html, re.I)
-            paths = [p for p in paths if "/Archives/" in p and "/xsl" not in p]
-            if not paths:
-                raise ValueError("XML not found")
-            doc = ET.fromstring(get(urllib.parse.urljoin(href, paths[0])))
-            if doc.tag != "ownershipDocument":
-                raise ValueError("Unexpected XML")
+            doc = load_ownership(href)
             owners = doc.findall("reportingOwner")
             for tx in doc.findall("nonDerivativeTable/nonDerivativeTransaction"):
                 kind = val(tx,"transactionCoding/transactionCode")
@@ -92,7 +131,9 @@ try:
                     targeted_counts[number] += 1
                 out["items"].append({"company":val(doc,"issuer/issuerName"),"ticker":val(doc,"issuer/issuerTradingSymbol"),"owner": "; ".join(val(o,"reportingOwnerId/rptOwnerName") for o in owners),"role":"; ".join(val(o,"reportingOwnerRelationship/officerTitle") or ("Director" if val(o,"reportingOwnerRelationship/isDirector") in ("1","true") else "Other reporting owner") for o in owners),"date":val(tx,"transactionDate/value"),"kind":kind,"shares":val(tx,"transactionAmounts/transactionShares/value"),"price":val(tx,"transactionAmounts/transactionPricePerShare/value"),"url":href})
         except Exception as e:
-            out["errors"].append(type(e).__name__ + ": filing unavailable")
+            detail = f"{type(e).__name__}: {e}"
+            print(f"Filing unavailable: {href} | {detail}")
+            out["errors"].append(f"Filing unavailable: {href} | {detail}")
     for number, count in targeted_counts.items():
         print(f"Targeted feed #{number}: {count} parsed P/S transactions before history filtering")
 except Exception as e:
