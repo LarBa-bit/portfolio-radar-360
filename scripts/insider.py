@@ -4,7 +4,7 @@ from datetime import datetime, timezone, timedelta, date
 from pathlib import Path
 import re
 
-out = {"updated": datetime.now(timezone.utc).isoformat(), "items": [], "errors": [], "coverage": "Latest 40 Form 4 filings, not exhaustive"}
+out = {"updated": datetime.now(timezone.utc).isoformat(), "items": [], "errors": [], "coverage": "Latest 100 Form 4 filings, not exhaustive"}
 agent = os.environ.get("SEC_USER_AGENT", "").strip()
 def get(url):
     if urllib.parse.urlparse(url).hostname != "www.sec.gov":
@@ -17,7 +17,7 @@ def val(node, path):
 try:
     if not agent or "@" not in agent:
         raise ValueError("SEC_USER_AGENT contact not configured")
-    root = ET.fromstring(get("https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=4&owner=only&count=40&output=atom"))
+    root = ET.fromstring(get("https://www.sec.gov/cgi-bin/browse-edgar?action=getcurrent&type=4&owner=only&count=100&output=atom"))
     entries = root.findall("{http://www.w3.org/2005/Atom}entry")
     if not entries:
         raise ValueError("No feed entries")
