@@ -1,6 +1,6 @@
 """Limited market-wide SEC Form 4 sample; no portfolio data."""
 import os, json, time, urllib.request, urllib.parse, xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta, date
 from pathlib import Path
 import re
 
@@ -46,4 +46,23 @@ try:
             out["errors"].append(type(e).__name__ + ": filing unavailable")
 except Exception as e:
     out["errors"].append(str(e))
+history = Path("history/insider.json")
+cutoff = datetime.now(timezone.utc).date() - timedelta(days=29)
+previous = []
+if history.exists():
+    previous = json.loads(history.read_text(encoding="utf-8"))["items"]
+merged = {}
+for item in previous + out["items"]:
+    try:
+        if not cutoff <= date.fromisoformat(item["date"]) <= datetime.now(timezone.utc).date():
+            continue
+    except (ValueError, KeyError, TypeError):
+        continue
+    accession = re.search(r"\d{10}-\d{2}-\d{6}", item["url"])
+    key = (accession.group() if accession else item["url"], *[item.get(k) for k in ("company","owner","date","kind","shares","price")])
+    merged[key] = item
+out["items"] = sorted(merged.values(), key=lambda x: x["date"], reverse=True)
+out["coverage"] = "Rolling 30 calendar days of collected SEC samples, not exhaustive"
+history.parent.mkdir(exist_ok=True)
+history.write_text(json.dumps(out,ensure_ascii=False),encoding="utf-8")
 Path("insider.json").write_text(json.dumps(out,ensure_ascii=False),encoding="utf-8")
