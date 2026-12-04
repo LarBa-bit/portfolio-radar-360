@@ -32,6 +32,17 @@ def filing_get(url):
             print(f"Filing request retry {attempt + 1}/2 in {delay}s: {url}")
             time.sleep(delay)
 
+def feed_form(entry):
+    ns = '{http://www.w3.org/2005/Atom}'
+    title = entry.findtext(ns + 'title', default='').strip()
+    match = re.match(r'^([A-Z0-9][A-Z0-9 /.-]*?)\s+-\s+', title, re.I)
+    title_type = match.group(1).upper() if match else ''
+    categories = {c.get('term', '').strip().upper() for c in entry.findall(ns + 'category') if c.get('scheme', '').rstrip('/').endswith('edgar')}
+    categories.discard('')
+    if len(categories) > 1 or (categories and title_type and title_type not in categories):
+        return ''
+    return next(iter(categories), title_type)
+
 def load_ownership(href):
     html = filing_get(href).decode("utf-8", "replace")
     # SEC filing detail header identifies the actual submission type.
@@ -125,6 +136,10 @@ try:
             continue
         href = link.get("href")
         if href in seen:
+            continue
+        form_type = feed_form(entry)
+        if form_type and form_type not in ("4", "4/A"):
+            print(f"Skipping non-Form-4 feed entry ({form_type}): {href}")
             continue
         seen.add(href)
         try:
