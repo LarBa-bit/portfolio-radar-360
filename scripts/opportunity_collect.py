@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from datetime import datetime, timezone
 from opportunity import build
+from xetra_directory import load as load_xetra, merge as merge_xetra
 
 PUBLIC_ISSUERS = [
     ("Siemens", "XETRA:SIE", ("siemens ag", "siemens")),
@@ -99,7 +100,7 @@ def load_sec_directory():
         return [], "SEC directory unavailable: " + type(exc).__name__
 
 
-def collect(news, insider, risk, directory=(), directory_error=None):
+def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), xetra_error=None):
     signals = []
     diagnostics = {key: {"total": 0, "unmatched": 0, "ambiguous": 0, "not_leading": 0, "matched": 0, "negative_filter": 0, "no_rule": 0, "signal_headlines": 0, "categories": {}, "issuers": set()} for key in ("news", "risk")}
     names = {}
@@ -153,6 +154,7 @@ def collect(news, insider, risk, directory=(), directory_error=None):
                 aliases.setdefault(alias, set()).add(ticker)
                 display_names.setdefault(ticker, name)
                 added.add(ticker)
+    xetra_added = merge_xetra(xetra, aliases, display_names)
     alias_index = {}
     for alias in aliases:
         first = re.search(r"\w+", alias)
@@ -218,7 +220,8 @@ def collect(news, insider, risk, directory=(), directory_error=None):
     return {"updated": datetime.now(timezone.utc).isoformat(),
             "diagnostics": diagnostics,
             "directory": {"source": "SEC company_tickers.json", "rows": len(directory), "usable_issuers": len(added), "aliases": len(aliases), "error": directory_error},
-            "coverage": "Limited SEC sample plus public aliases and SEC directory when available; conservative headline attribution; unverified research hints",
+            "xetra_directory": {"rows": len(xetra), "usable_instruments": xetra_added, "error": xetra_error},
+            "coverage": "Limited SEC sample plus public aliases, SEC and Xetra directories when available; conservative headline attribution; unverified research hints",
             "errors": {key: data.get("errors", []) for key, data in
                        [("news", news), ("insider", insider), ("risk", risk)]},
             "items": rows}
@@ -227,7 +230,9 @@ if __name__ == "__main__":
     data = [json.loads(Path(p).read_text(encoding="utf-8"))
             for p in ("news.json", "insider.json", "risk.json")]
     directory, directory_error = load_sec_directory()
-    result = collect(*data, directory=directory, directory_error=directory_error)
+    xetra, xetra_error = load_xetra()
+    result = collect(*data, directory=directory, directory_error=directory_error, xetra=xetra, xetra_error=xetra_error)
+    print("Xetra directory: " + json.dumps(result["xetra_directory"], sort_keys=True))
     print("Issuer directory: " + json.dumps(result["directory"], sort_keys=True))
     Path("opportunity.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     print(f"Opportunity research hints: {len(result['items'])}")
