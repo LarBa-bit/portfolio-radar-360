@@ -6,11 +6,26 @@ from pathlib import Path
 from datetime import datetime, timezone
 from opportunity import build
 
+PUBLIC_ISSUERS = [
+    ("Siemens", "XETRA:SIE", ("siemens ag", "siemens")),
+    ("SAP", "SAP", ("sap se", "sap")),
+    ("ASML", "ASML", ("asml holding", "asml")),
+    ("ABB", "SIX:ABBN", ("abb ltd", "abb")),
+    ("Schneider Electric", "EURONEXT:SU", ("schneider electric",)),
+    ("Vestas", "CPH:VWS", ("vestas wind systems", "vestas")),
+    ("NVIDIA", "NVDA", ("nvidia corporation", "nvidia")),
+    ("Broadcom", "AVGO", ("broadcom inc", "broadcom")),
+    ("Palo Alto Networks", "PANW", ("palo alto networks",)),
+    ("Rocket Lab", "RKLB", ("rocket lab",)),
+    ("WiseTech Global", "ASX:WTC", ("wisetech global",)),
+    ("Lynas Rare Earths", "ASX:LYC", ("lynas rare earths",)),
+]
+
 RULES = [
-    ("major_order", r"\b(?:großauftrag|grossauftrag|major contract|large order|contract award)\b"),
-    ("growth", r"\b(?:umsatzwachstum|gewinnwachstum|revenue growth|earnings growth)\b"),
-    ("innovation", r"\b(?:produktneuheit|neues produkt|new product|product launch)\b"),
-    ("partnership", r"\b(?:strategische partnerschaft|kooperation|strategic partnership)\b"),
+    ("major_order", r"\b(?:großauftrag|grossauftrag|major contract|large order|contract award|wins contract|awarded a contract|erhält auftrag|erhält einen auftrag)\b"),
+    ("growth", r"\b(?:umsatzwachstum|gewinnwachstum|revenue growth|earnings growth|raises guidance|hebt prognose an)\b"),
+    ("innovation", r"\b(?:produktneuheit|neues produkt|new product|product launch|launches new|stellt neues produkt vor)\b"),
+    ("partnership", r"\b(?:strategische partnerschaft|kooperation|strategic partnership|strategic alliance)\b"),
 ]
 def purchase_value(item):
     """Reported shares times price, in the reported currency, not assumed USD."""
@@ -85,8 +100,14 @@ def collect(news, insider, risk):
             if alias and (alias == name or len(alias.split()) >= 2):
                 aliases.setdefault(alias, set()).update(ids)
 
+    display_names = {}
+    for name, ticker, variants in PUBLIC_ISSUERS:
+        display_names[ticker] = name
+        for alias in variants:
+            aliases.setdefault(alias, set()).add(ticker)
+
     def identity(title):
-        normalized = title.casefold()
+        normalized = title.casefold().strip()
         matches = [(alias, ids) for alias, ids in aliases.items()
                    if re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", normalized)]
         ids = set().union(*(ids for _, ids in matches))
@@ -98,11 +119,14 @@ def collect(news, insider, risk):
         if not leading:
             return None
         ticker = next(iter(ids))
-        name = next(name for name, values in names.items() if ticker in values)
+        name = display_names.get(ticker) or next(name for name, values in names.items() if ticker in values)
         return name, ticker
     for data, is_risk in [(news, False), (risk, True)]:
         for item in data.get("items", []):
             title = item.get("title", "")
+            source = item.get("source") or ""
+            if source and title.endswith(" - " + source):
+                title = title[:-(len(source) + 3)]
             match = identity(title)
             if not match:
                 continue
@@ -114,7 +138,7 @@ def collect(news, insider, risk):
                         date=item.get("date"))
             if is_risk:
                 signals.append(dict(base, category="risk", risk_level=item.get("level")))
-            elif not re.search(r"\b(?:kein|keine|verliert|verloren|gerücht|möglich|könnte|storniert|lost|loses|cancelled|canceled|rumor|rumour|could|may|no|not|denies|verliere|ohne)\b", title, re.I):
+            elif not re.search(r"\b(?:kein|keine|verliert|verloren|gerücht|möglich|könnte|storniert|lost|loses|cancelled|canceled|rumor|rumour|could|may|no|not|denies|verliere|ohne|potential|possible|expected|expects|erwartet|geplant|plant|droht|declines|falls|rückgang|sinkt|verfehlt|misses|slows|slowdown|cuts|senkt)\b", title, re.I):
                 for category, pattern in RULES:
                     if re.search(pattern, title, re.I):
                         signals.append(dict(base, category=category))
@@ -123,7 +147,7 @@ def collect(news, insider, risk):
     for row in rows:
         row["insider_activity"] = activity.get(row["company_id"])
     return {"updated": datetime.now(timezone.utc).isoformat(),
-            "coverage": "Limited SEC sample and issuer-prefix and conservative legal-suffix aliases; unverified research hints",
+            "coverage": "Limited SEC sample plus 12 public issuers; conservative headline attribution; unverified research hints",
             "errors": {key: data.get("errors", []) for key, data in
                        [("news", news), ("insider", insider), ("risk", risk)]},
             "items": rows}
