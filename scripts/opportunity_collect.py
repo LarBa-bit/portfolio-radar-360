@@ -27,6 +27,43 @@ def purchase_value(item):
     except (InvalidOperation, ValueError, TypeError):
         return None
 
+def insider_activity(items, today):
+    """Count observed buyer names and purchase days, not transaction rows."""
+    from datetime import date
+    groups = {}
+    for item in items:
+        ticker = item.get("ticker", "").strip().upper()
+        owner = " ".join((item.get("owner") or "").casefold().split())
+        url = item.get("url") or ""
+        if item.get("kind") != "P" or not ticker or not owner or not url.startswith("https://www.sec.gov/"):
+            continue
+        try:
+            day = date.fromisoformat(item.get("date") or "")
+        except ValueError:
+            continue
+        if not 0 <= (today - day).days < 30:
+            continue
+        buyer = groups.setdefault(ticker, {}).setdefault(owner, {"days": set(), "filings": set(), "roles": set()})
+        buyer["days"].add(day)
+        buyer["filings"].add(url)
+        role = (item.get("role") or "").strip()
+        if role:
+            buyer["roles"].add(role)
+    result = {}
+    for ticker, buyers in groups.items():
+        details = []
+        for owner, buyer in sorted(buyers.items()):
+            details.append({"owner": owner, "purchase_days": sorted(d.isoformat() for d in buyer["days"]),
+                            "filings": sorted(buyer["filings"]), "roles": sorted(buyer["roles"]),
+                            "repeat_buyer": len(buyer["days"]) > 1 and len(buyer["filings"]) > 1})
+        pairs = [(a, b) for i, a in enumerate(buyers.values()) for b in list(buyers.values())[i+1:]]
+        cluster = any(abs((d-e).days) <= 7 for a,b in pairs for d in a["days"] for e in b["days"])
+        result[ticker] = {"window_days": 30, "buyer_count": len(buyers),
+                          "filing_count": len(set().union(*(b["filings"] for b in buyers.values()))),
+                          "repeat_buyer_count": sum(d["repeat_buyer"] for d in details),
+                          "cluster_within_7_days": cluster, "buyers": details}
+    return result
+
 def collect(news, insider, risk):
     signals = []
     names = {}
@@ -81,11 +118,15 @@ def collect(news, insider, risk):
                 for category, pattern in RULES:
                     if re.search(pattern, title, re.I):
                         signals.append(dict(base, category=category))
+    activity = insider_activity(insider.get("items", []), datetime.now(timezone.utc).date())
+    rows = build(signals)
+    for row in rows:
+        row["insider_activity"] = activity.get(row["company_id"])
     return {"updated": datetime.now(timezone.utc).isoformat(),
             "coverage": "Limited SEC sample and issuer-prefix and conservative legal-suffix aliases; unverified research hints",
             "errors": {key: data.get("errors", []) for key, data in
                        [("news", news), ("insider", insider), ("risk", risk)]},
-            "items": build(signals)}
+            "items": rows}
 
 if __name__ == "__main__":
     data = [json.loads(Path(p).read_text(encoding="utf-8"))
