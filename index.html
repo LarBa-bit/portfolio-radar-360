@@ -9,12 +9,13 @@
 :root{--risk-high:#ff8585;--risk-medium:#ffbd75;--risk-low:#d5c783}
 .opportunity-card{display:flex;flex-direction:column;align-items:stretch;gap:8px}.opportunity-header{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.opportunity-card progress{width:100%;height:14px;accent-color:#55d9a1}.opportunity-card details{margin:6px 0}.opportunity-card details small{display:block}.opportunity-card h4{margin-bottom:4px}
 .insider-breakdown{padding:10px 12px;margin:8px 0 14px;border:1px solid #344357;border-radius:8px}.insider-breakdown>div{display:flex;justify-content:space-between;gap:12px;padding:4px 0;font-size:.9em}.insider-breakdown b{white-space:nowrap}
+.opportunity-card{padding:18px;border-left:3px solid #55d9a1}.opportunity-card.has-risk{border-left-color:#ff8585}.opportunity-score{font-size:30px;font-weight:750;line-height:1.2}.opportunity-totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.opportunity-totals>div{background:#101722;border:1px solid #35445a;border-radius:8px;padding:12px}.opportunity-totals b{display:block;font-size:23px}.opportunity-signals{display:flex;flex-wrap:wrap;gap:6px}.opportunity-coverage{background:#101722;border:1px solid #35445a;border-radius:10px;padding:12px}.opportunity-coverage .metrics{margin-top:12px}.opportunity-card strong{overflow-wrap:anywhere}.opportunity-count{margin:8px 0}.opportunity-card details p{overflow-wrap:anywhere}.opportunity-filters select{flex:1 1 190px;min-width:0}.opportunity-card progress{accent-color:#55d9a1}.opportunity-card.has-risk progress{accent-color:#ffbd75}
 </style>
 </head>
 <body>
 <small>PERSONAL MARKET INTELLIGENCE</small>
 <h1>Portfolio Radar 360</h1>
-<p>Version 1.6 · Chancen- und Risiko-Radar</p>
+<p>Version 1.7 · Chancen- und Risiko-Radar</p>
 <nav>
 <button data-tab="dashboard">Übersicht</button>
 <button data-tab="portfolio">Portfolio</button>
@@ -246,23 +247,47 @@ async function loadOpportunity(target){
    const m=el('div',undefined,'metric');m.append(el('b',String(count)),el('span',label));metrics.append(m);
   }
   target.append(metrics);
-  const controls=el('div',undefined,'feedfilters');
+  const coverage=el('details',undefined,'opportunity-coverage');
+  coverage.append(el('summary','Datenabdeckung und Erkennungsqualität'));
+  const cm=el('div',undefined,'metrics');
+  const nd=data.diagnostics?.news, rd=data.diagnostics?.risk;
+  for(const [label,value] of [['SEC-Kennungen',data.directory?.usable_issuers],['Xetra-Instrumente',data.xetra_directory?.usable_instruments],['Namensvarianten',data.directory?.aliases],['Nachrichten',nd?.total],['Zugeordnete Nachrichten',nd?.matched],['Positive Überschriften',nd?.signal_headlines],['Risikomeldungen',rd?.total],['Zugeordnete Risiken',rd?.matched]]){
+   const m=el('div',undefined,'metric');m.append(el('b',Number.isFinite(value)?value.toLocaleString('de-DE'):'—'),el('span',label));cm.append(m);
+  }
+  coverage.append(cm,el('p','Verzeichnisse können sich überschneiden. Börsenzuordnung ist kein Unternehmenssitz. Nachrichten und Risiken sind nicht unabhängig verifiziert.','muted'));
+  for(const [label,dir] of [['SEC',data.directory],['Xetra',data.xetra_directory]])if(dir?.error)coverage.append(el('p',label+': '+dir.error,'watch'));
+  target.append(coverage);
+  const controls=el('div',undefined,'feedfilters opportunity-filters');
   function select(label,options){const s=el('select');s.setAttribute('aria-label',label);for(const [v,t] of options){const o=el('option',t);o.value=v;s.append(o)}controls.append(s);return s}
   const scope=select('Watchlist-Filter',[['all','Alle Kandidaten'],['match','Meine Watchlist']]);
   const priority=select('Prioritätsfilter',[['all','Alle Prioritäten'],...Object.entries(labels).map(([k,v])=>[k,v[0]])]);
-  const list=el('div');target.append(controls,list);
+  const market=select('Kennungsfilter',[['all','Alle Kennungen'],['eu','Europäische Börsenkennung'],['isin','ISIN-basierte Kennung'],['other','Übrige / nicht eindeutig']]);
+  const signal=select('Signalfilter',[['all','Alle Signale'],...Object.entries(categories).filter(([k])=>k!=='risk').map(([k,v])=>[k,v]),['risk','Mit Risikoabzug']]);
+  const marketOf=x=>/^(XETRA|SIX|EURONEXT|CPH|LSE):/i.test(x.company_id)?'eu':/^ISIN:/i.test(x.company_id)?'isin':'other';
+  const count=el('p',undefined,'muted opportunity-count');count.setAttribute('role','status');
+  const list=el('div');target.append(controls,count,list);
   const watched=x=>stocks.some(s=>typeof s==='string'&&(matches(x.company,s)||s.trim().toUpperCase()===x.company_id.toUpperCase()));
   function render(){
    list.replaceChildren();
-   const selected=rows.filter(x=>(scope.value==='all'||watched(x))&&(priority.value==='all'||priority.value===x.priority));
+   const selected=rows.filter(x=>(scope.value==='all'||watched(x))&&(priority.value==='all'||priority.value===x.priority)&&(market.value==='all'||market.value===marketOf(x))&&(signal.value==='all'||(signal.value==='risk'?x.risk_deduction>0:x.positive_reasons.some(r=>r?.evidence?.category===signal.value))));
+   count.textContent=selected.length+' von '+rows.length+' Recherchekandidaten';
    if(!selected.length)list.append(el('p','Keine Kandidaten für diesen Filter.','muted'));
    for(const x of selected){
-    const a=el('article',undefined,'opportunity-card');
+    const a=el('article',undefined,'opportunity-card'+(x.risk_deduction>0?' has-risk':''));
     const header=el('div',undefined,'opportunity-header');
     header.append(el('strong',x.company+' ('+x.company_id+')'),el('span',labels[x.priority][0],'signal '+labels[x.priority][1]));
-    a.append(header,el('b',x.score+' / 100 Punkte'));
+    a.append(header,el('b',x.score+' / 100 Punkte','opportunity-score'));
     const meter=el('progress');meter.max=100;meter.value=x.score;meter.setAttribute('aria-label','Recherchepriorität');a.append(meter);
-    a.append(el('small','Positive Punkte: '+x.positive_points+' · Risikoabzug: '+x.risk_deduction+(watched(x)?' · ★ Watchlist':'')));
+    const totals=el('div',undefined,'opportunity-totals');
+    for(const [label,value,cls] of [['Chancenpunkte',x.positive_points,'positive'],['Risikoabzug',x.risk_deduction,'negative']]){
+     const cell=el('div');cell.append(el('small',label),el('b',Number.isFinite(value)?(label==='Risikoabzug'?'−':'+')+value:'—',cls));totals.append(cell);
+    }
+    a.append(totals);
+    const chips=el('div',undefined,'opportunity-signals');
+    for(const r of x.positive_reasons)if(r?.evidence)chips.append(el('span',(categories[r.evidence.category]||'Hinweis')+' +'+r.points,'signal positive'));
+    for(const r of x.risk_reasons)if(r?.evidence)chips.append(el('span','Risiko '+({high:'hoch',medium:'mittel',low:'niedrig'}[r.evidence.risk_level]||'')+' −'+r.points,'signal negative'));
+    a.append(chips);
+    if(watched(x))a.append(el('small','★ Watchlist'));
     const details=el('details');details.append(el('summary','Begründung und Originalquellen'));
     for(const [title,reasons,sign,cls] of [['Positive Hinweise',x.positive_reasons,'+','positive'],['Risikohinweise',x.risk_reasons,'−','negative']]){
      details.append(el('h4',title));
@@ -301,7 +326,7 @@ async function loadOpportunity(target){
     a.append(details);list.append(a);
    }
   }
-  scope.onchange=priority.onchange=render;render();
+  scope.onchange=priority.onchange=market.onchange=signal.onchange=render;render();
  }catch(e){target.textContent='Geheimtipp-Daten nicht verfügbar. Bitte später erneut versuchen.'}
 }
 
