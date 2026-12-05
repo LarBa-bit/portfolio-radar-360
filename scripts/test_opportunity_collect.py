@@ -12,6 +12,36 @@ def headline(title, **extra):
     return dict(title=title, url="https://example.com/news", **extra)
 
 class AdapterTests(unittest.TestCase):
+    def test_public_european_issuer(self):
+        rows = collect(data(headline("Siemens erhält Großauftrag")), data(), data())["items"]
+        self.assertEqual(rows[0]["company_id"], "XETRA:SIE")
+        self.assertEqual(rows[0]["score"], 25)
+
+    def test_public_australian_issuer(self):
+        rows = collect(data(headline("WiseTech Global wins contract")), data(), data())["items"]
+        self.assertEqual(rows[0]["company_id"], "ASX:WTC")
+
+    def test_public_issuer_sec_merge(self):
+        issuer = dict(insider(ticker="NVDA"), company="NVIDIA CORP")
+        rows = collect(data(headline("NVIDIA wins major contract")), data(issuer), data())["items"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["score"], 40)
+
+    def test_public_ambiguous(self):
+        self.assertEqual(collect(data(headline("Siemens and ABB strategic partnership")), data(), data())["items"], [])
+
+    def test_public_speculative(self):
+        self.assertEqual(collect(data(headline("Vestas expects major contract")), data(), data())["items"], [])
+
+    def test_public_duplicate(self):
+        h = headline("Siemens erhält Großauftrag")
+        self.assertEqual(collect(data(h, dict(h, url="https://example.org/news")), data(), data())["items"][0]["score"], 25)
+
+    def test_public_risk(self):
+        h = headline("Siemens erhält Großauftrag")
+        risk = headline("Siemens Gewinnwarnung", level="high")
+        self.assertEqual(collect(data(h), data(), data(risk))["items"][0]["score"], 0)
+
     def test_purchase_value(self):
         self.assertEqual(purchase_value(dict(insider(), shares="5000", price="12.50")), "62500.00")
     def test_fractional_purchase(self):
