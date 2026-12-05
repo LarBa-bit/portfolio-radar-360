@@ -119,7 +119,7 @@ def collect(news, insider, risk):
                     if re.search(pattern, title, re.I):
                         signals.append(dict(base, category=category))
     activity = insider_activity(insider.get("items", []), datetime.now(timezone.utc).date())
-    rows = build(signals)
+    rows = build(signals, activity)
     for row in rows:
         row["insider_activity"] = activity.get(row["company_id"])
     return {"updated": datetime.now(timezone.utc).isoformat(),
