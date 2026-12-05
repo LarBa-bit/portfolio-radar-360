@@ -15,7 +15,7 @@
 <body>
 <small>PERSONAL MARKET INTELLIGENCE</small>
 <h1>Portfolio Radar 360</h1>
-<p>Version 1.8 · Chancen- und Risiko-Radar</p>
+<p>Version 1.9 · Chancen- und Risiko-Radar</p>
 <nav>
 <button data-tab="dashboard">Übersicht</button>
 <button data-tab="portfolio">Portfolio</button>
@@ -339,26 +339,29 @@ async function loadFilings(target){
   const data=await res.json();if(!Array.isArray(data.items))throw Error('Invalid data');
   root.replaceChildren();
   root.append(el('p',data.items.length+' Einreichungen · '+data.successful_indexes+' Tagesindizes · Stand: '+new Date(data.updated).toLocaleString('de-DE')));
-  root.append(el('p','Nur offizielle Einreichungsmetadaten, keine Inhaltsanalyse oder Bewertung. Tagesindizes können verzögert verfügbar sein.'));
+  root.append(el('p','8-K-Kategorien aus offiziellen SEC-Abschnittsangaben; keine Volltextanalyse oder Anlagebewertung. Tagesindizes können verzögert verfügbar sein.'));
   if(data.errors?.length)root.append(el('p','Teilabruf / fehlende Tagesindizes: '+data.errors.join(', ')));
+  if(data.event_analysis){const a=data.event_analysis;root.append(el('p',a.classified+' von '+a.eligible+' 8-K-Meldungen kategorisiert · '+a.requests+' neue Abrufe · '+a.errors.length+' Abruffehler'));}
   const controls=el('div');controls.className='feedfilters';
   const query=el('input');query.placeholder='Unternehmen oder CIK suchen';query.setAttribute('aria-label','Unternehmen oder CIK suchen');
   const form=el('select');form.setAttribute('aria-label','Formularart');
   for(const key of ['Alle Formulare','8-K','6-K','10-Q','10-K','20-F']){const o=el('option',key);o.value=key;form.append(o)}
   const count=el('p');count.setAttribute('role','status');const list=el('div');const more=el('button','Weitere Meldungen');let limit=50;
-  controls.append(query,form);root.append(controls,count,list,more);
+  const event=el('select');event.setAttribute('aria-label','Ereignisfilter');for(const key of ['Alle Ereignisse','Risikohinweise','Prüfbedarf','Kategorisiert']){const o=el('option',key);event.append(o)}
+  controls.append(query,form,event);root.append(controls,count,list,more);
   function render(){
    const q=query.value.trim().toLowerCase();
-   const rows=data.items.filter(x=>(form.value==='Alle Formulare'||x.form?.split('/')[0]===form.value)&&(!q||String(x.company).toLowerCase().includes(q)||String(x.cik).includes(q)));
+   const rows=data.items.filter(x=>(form.value==='Alle Formulare'||x.form?.split('/')[0]===form.value)&&(!q||String(x.company).toLowerCase().includes(q)||String(x.cik).includes(q))&&(event.value==='Alle Ereignisse'||(event.value==='Kategorisiert'&&x.events?.length)||(event.value==='Risikohinweise'&&x.events?.some(e=>e.level==='risiko'))||(event.value==='Prüfbedarf'&&x.events?.some(e=>e.level==='prüfen'))));
    count.textContent=Math.min(limit,rows.length)+' von '+rows.length+' Meldungen';list.replaceChildren();
    for(const x of rows.slice(0,limit)){
     const a=el('article');a.append(el('strong',x.company),el('span',x.form+' · '+x.date),el('small','SEC EDGAR · CIK '+x.cik));
     try{const u=new URL(x.url);if(u.protocol==='https:'&&u.hostname==='www.sec.gov')a.append(link('Originalmeldung',u.href))}catch{}
+    if(x.events?.length){const labels=el('small',x.events.map(e=>e.code+' · '+e.label+(e.level==='risiko'?' [Risikohinweis]':'')).join(' | '));a.append(labels)}else if(x.form?.split('/')[0]==='8-K')a.append(el('small','Noch nicht kategorisiert'));
     list.append(a);
    }
    more.hidden=limit>=rows.length;
   }
-  query.oninput=form.onchange=()=>{limit=50;render()};more.onclick=()=>{limit+=50;render()};render();
+  query.oninput=form.onchange=event.onchange=()=>{limit=50;render()};more.onclick=()=>{limit+=50;render()};render();
  }catch(e){root.textContent='SEC-Meldungen derzeit nicht verfügbar.'}
 }
 
