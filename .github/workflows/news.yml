@@ -43,6 +43,8 @@ jobs:
           path: history/insider.json
           key: insider-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Collect opportunity research hints
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: python3 scripts/opportunity_collect.py
       - run: mkdir -p site && cp index.html news.json insider.json risk.json opportunity.json site/
       - uses: actions/upload-pages-artifact@v3
