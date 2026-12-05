@@ -8,6 +8,7 @@
 *{box-sizing:border-box}body{margin:auto;max-width:1000px;padding:24px;background:#101722;color:#e5edf8;font:16px system-ui}h1{color:#55d9a1}section,article{background:#182334;border:1px solid #35445a;border-radius:12px;padding:16px;margin:12px 0}button,input{font:inherit;padding:12px;border-radius:8px;border:1px solid #52647a;background:#223249;color:white}button{cursor:pointer}a{color:#79caff}small,p{line-height:1.6}nav{display:flex;flex-wrap:wrap;gap:8px}article{display:flex;flex-wrap:wrap;align-items:center;gap:12px}article strong{flex:1;min-width:120px}form{display:flex;flex-wrap:wrap;gap:8px}input{flex:1;min-width:150px}textarea{width:100%;min-height:110px;background:#101722;color:#e5edf8;border:1px solid #52647a;border-radius:8px;padding:12px;font:inherit}nav button.active{background:#176c63;border-color:#55d9a1}details{margin:16px 0}summary{cursor:pointer;color:#79caff}.tools{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}.metric{background:#101722;border:1px solid #35445a;border-radius:10px;padding:14px}.metric b{display:block;font-size:24px;color:#55d9a1}.muted{color:#a7b6c8}.dashboard-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.dashboard-links button{text-align:left;min-height:60px}h2{margin-top:0}button:hover{border-color:#55d9a1}@media(max-width:500px){body{padding:14px}article{padding:12px}}select{font:inherit;background:#223249;color:#e5edf8;border:1px solid #52647a;border-radius:8px;padding:10px;max-width:100%}#panel article small{color:#a7b6c8}.signal{display:inline-block;border:1px solid currentColor;border-radius:6px;padding:4px 8px;font-size:13px}.positive{color:#55d9a1}.negative{color:#ff8585}.watch{color:#ffbd75}.neutral{color:#d5c783}.insider{color:#c6a5ff}.feedfilters{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 :root{--risk-high:#ff8585;--risk-medium:#ffbd75;--risk-low:#d5c783}
 .opportunity-card{display:flex;flex-direction:column;align-items:stretch;gap:8px}.opportunity-header{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.opportunity-card progress{width:100%;height:14px;accent-color:#55d9a1}.opportunity-card details{margin:6px 0}.opportunity-card details small{display:block}.opportunity-card h4{margin-bottom:4px}
+.insider-breakdown{padding:10px 12px;margin:8px 0 14px;border:1px solid #344357;border-radius:8px}.insider-breakdown>div{display:flex;justify-content:space-between;gap:12px;padding:4px 0;font-size:.9em}.insider-breakdown b{white-space:nowrap}
 </style>
 </head>
 <body>
@@ -274,7 +275,28 @@ async function loadOpportunity(target){
       p.append(el('small',[e.source,e.date].filter(Boolean).join(' · ')));
       try{const u=new URL(e.url);if(u.protocol==='https:')p.append(document.createTextNode(' · '),link('Originalquelle',u.href))}catch{}
       details.append(p);
+      if(e.category==='insider_buy'&&r.breakdown&&typeof r.breakdown==='object'){
+       const breakdown=el('div',undefined,'insider-breakdown');
+       for(const [key,label] of [['base','Grundpunkte Insiderkauf'],['executive','CEO-/CFO-Bonus'],['repeat','Wiederholungskäufe'],['cluster','Mehrere zeitnahe Käufer']]){
+        const points=r.breakdown[key];
+        if(Number.isFinite(points)&&points>=0){
+         const line=el('div');line.append(el('span',label),el('b','+'+points,points?'positive':'muted'));breakdown.append(line);
+        }
+       }
+       if(breakdown.children.length)details.append(breakdown);
+      }
      }
+    }
+    const activity=x.insider_activity;
+    if(activity&&typeof activity==='object'){
+     details.append(el('h4','Insideraktivität der letzten 30 Tage'));
+     const stats=el('div',undefined,'metrics');
+     for(const [key,label] of [['buyer_count','Käufer'],['filing_count','Meldungen'],['repeat_buyer_count','Wiederholungskäufer']]){
+      const m=el('div',undefined,'metric');m.append(el('b',Number.isInteger(activity[key])&&activity[key]>=0?String(activity[key]):'—'),el('span',label));stats.append(m);
+     }
+     details.append(stats);
+     if(typeof activity.cluster_within_7_days==='boolean')details.append(el('p',activity.cluster_within_7_days?'Mehrere Käufer innerhalb von 7 Tagen erfasst.':'Keine zeitnahe Käufergruppe erfasst.','muted'));
+     details.append(el('small','Erfasste SEC-Stichprobe; keine vollständige Marktübersicht.'));
     }
     a.append(details);list.append(a);
    }
