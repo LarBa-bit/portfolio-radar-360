@@ -1,8 +1,9 @@
 """Research prioritization only; not a valuation or trading signal."""
 from collections import defaultdict
+import re
 
 WEIGHTS = {
-    "insider_buy": 30,
+    "insider_buy": 15,
     "major_order": 25,
     "growth": 20,
     "innovation": 15,
@@ -21,7 +22,17 @@ def priority(score):
     return "low"
 
 
-def build(signals):
+def insider_breakdown(activity):
+    activity = activity or {}
+    roles = [role for buyer in activity.get("buyers", []) for role in buyer.get("roles", [])]
+    executive = any(re.fullmatch(r"(?:CEO|CFO|Chief Executive Officer|Chief Financial Officer)(?:\s*[,/&]\s*(?:President|Director|CEO|CFO))*", role.strip(), re.I)
+                    or re.fullmatch(r"President\s*[,/&]\s*(?:CEO|CFO)", role.strip(), re.I) for role in roles)
+    return {"base": 15, "executive": 5 if executive else 0,
+            "repeat": 5 if activity.get("repeat_buyer_count", 0) > 0 else 0,
+            "cluster": 10 if activity.get("cluster_within_7_days") and activity.get("buyer_count", 0) >= 2 else 0}
+
+
+def build(signals, activity=None):
     """Accept normalized evidence with company_id, company, category,
     event_id, url, and optional risk_level. Identity and event matching
     must be performed by the upstream adapter; unknown identities are skipped.
@@ -50,6 +61,10 @@ def build(signals):
                     risks[event] = {"points": penalty, "evidence": entry}
             elif category in WEIGHTS:
                 positives.setdefault(category, {"points": WEIGHTS[category], "evidence": entry})
+        if "insider_buy" in positives:
+            breakdown = insider_breakdown((activity or {}).get(identity))
+            positives["insider_buy"]["points"] = sum(breakdown.values())
+            positives["insider_buy"]["breakdown"] = breakdown
         if not positives:
             continue
         # A single event must not earn multiple positive category bonuses.
