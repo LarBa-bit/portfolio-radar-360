@@ -47,6 +47,24 @@ jobs:
         with:
           path: history/sec_items.json
           key: sec-items-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Test SEC text analysis
+        run: python3 scripts/sec_text.py --self-test
+      - name: Restore SEC text history
+        uses: actions/cache/restore@v5
+        with:
+          path: history/sec_text.json
+          key: sec-text-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            sec-text-v1-
+      - name: Analyze SEC primary reports
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: python3 scripts/sec_text.py
+      - name: Save SEC text history
+        uses: actions/cache/save@v5
+        with:
+          path: history/sec_text.json
+          key: sec-text-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Test news history
         run: python3 scripts/news_history.py --self-test
       - name: Restore news history
