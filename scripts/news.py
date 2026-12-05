@@ -1,5 +1,16 @@
 import json, urllib.request, xml.etree.ElementTree as ET
-import time
+import time, signal
+from datetime import timedelta
+
+class BudgetExpired(Exception):
+    pass
+
+def budget_alarm(signum, frame):
+    raise BudgetExpired('RSS time budget exhausted')
+
+signal.signal(signal.SIGALRM, budget_alarm)
+signal.alarm(360)
+
 from urllib.error import HTTPError, URLError
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
@@ -40,7 +51,8 @@ target_stats = {"queries": 0, "successful": 0, "failed": 0, "new_items": 0}
 items = {}
 errors = []
 stats = {}
-for query, language, region in feeds:
+for index, (query, language, region) in enumerate(feeds, 1):
+    print(f'RSS feed {index}/{len(feeds)}: {query}', flush=True)
     key = region + ":" + language
     stat = stats.setdefault(key, {"queries": 0, "successful": 0, "failed": 0, "new_items": 0})
     stat["queries"] += 1
@@ -51,9 +63,9 @@ for query, language, region in feeds:
     try:
         url = "https://news.google.com/rss/search?" + urlencode({"q": query+" when:2d","hl":language,"gl":region,"ceid":key})
         req = urllib.request.Request(url, headers={"User-Agent":"PortfolioRadarRSS/1.0"})
-        for attempt in range(3):
+        for attempt in range(2):
             try:
-                with urllib.request.urlopen(req, timeout=25) as response:
+                with urllib.request.urlopen(req, timeout=10) as response:
                     root = ET.fromstring(response.read(4000000))
                 if root.find("./channel") is None:
                     raise ValueError("Missing RSS channel")
@@ -61,16 +73,16 @@ for query, language, region in feeds:
             except (HTTPError, URLError, TimeoutError, ET.ParseError, ValueError) as exc:
                 if isinstance(exc, HTTPError) and exc.code not in (408, 429, 500, 502, 503, 504):
                     raise
-                if attempt == 2:
+                if attempt == 1:
                     raise
                 delay = 2 ** (attempt + 1)
                 if isinstance(exc, HTTPError):
                     retry_after = exc.headers.get("Retry-After", "")
                     if retry_after.isdigit():
-                        if int(retry_after) > 60:
+                        if int(retry_after) > 10:
                             raise
                         delay = max(delay, int(retry_after))
-                print(f"RSS retry {attempt+1}/2: {query} ({type(exc).__name__})")
+                print(f"RSS retry {attempt+1}/1: {query} ({type(exc).__name__})")
                 time.sleep(delay)
         for item in root.findall("./channel/item"):
             title = item.findtext("title","")
@@ -84,15 +96,36 @@ for query, language, region in feeds:
         if is_targeted:
             target_stats["successful"] += 1
             target_stats["new_items"] += len(items) - before
+    except BudgetExpired:
+        stat['failed'] += 1
+        if is_targeted:
+            target_stats['failed'] += 1
+        errors.append(f'RSS time budget exhausted at feed {index}/{len(feeds)}')
+        break
     except Exception as exc:
         stat["failed"] += 1
         if is_targeted:
             target_stats["failed"] += 1
         errors.append(key + " " + query + ": " + type(exc).__name__ + (f" HTTP {exc.code}" if isinstance(exc, HTTPError) else ""))
         print("RSS failed: " + errors[-1])
+signal.alarm(0)
 print("RSS coverage: " + json.dumps(stats))
 print("RSS targeted companies: " + json.dumps(target_stats))
 print(f"RSS unique URLs: {len(items)}")
-if len(errors)==len(feeds):
-    raise SystemExit("All RSS requests failed; retaining previous data")
-Path("news.json").write_text(json.dumps({"updated":datetime.now(timezone.utc).isoformat(),"errors":errors,"coverage_stats":stats,"targeted_stats":target_stats,"items":sorted(items.values(),key=lambda x:x["date"],reverse=True)},ensure_ascii=False),encoding="utf-8")
+if not any(x["successful"] for x in stats.values()):
+    raise SystemExit("No RSS feed succeeded; retaining previous published data")
+# Preserve recent cached articles when coverage is incomplete, without changing publication dates.
+if errors:
+    try:
+        previous = json.loads(Path("history/news.json").read_text(encoding="utf-8"))["items"]
+        now = datetime.now(timezone.utc)
+        for row in previous:
+            try:
+                date = datetime.fromisoformat(row["date"])
+                if now-timedelta(days=2) <= date <= now and row["url"].startswith("https://"):
+                    items.setdefault(row["url"], row)
+            except (ValueError, TypeError, KeyError):
+                continue
+    except (OSError, ValueError, TypeError, KeyError):
+        errors.append("Recent news fallback unavailable")
+Path("news.json").write_text(json.dumps({"updated":datetime.now(timezone.utc).isoformat(),"errors":errors,"feeds_planned":len(feeds),"feeds_attempted":sum(x["queries"] for x in stats.values()),"coverage_stats":stats,"targeted_stats":target_stats,"items":sorted(items.values(),key=lambda x:x["date"],reverse=True)},ensure_ascii=False),encoding="utf-8")
