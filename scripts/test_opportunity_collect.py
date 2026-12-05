@@ -1,5 +1,5 @@
 import unittest
-from opportunity_collect import collect, purchase_value
+from opportunity_collect import collect, purchase_value, insider_activity
 
 def data(*items, errors=None):
     return {"items": list(items), "errors": errors or []}
@@ -74,6 +74,39 @@ class AdapterTests(unittest.TestCase):
         issuer=dict(insider(),company="Example Robotics Corp")
         rows=collect(data(headline("Example Robotics wins major contract")),data(issuer),data())["items"]
         self.assertEqual(rows[0]["score"],55)
+
+    def test_activity(self):
+        from datetime import date
+        today = date(2026,12,5)
+        a = dict(insider(), owner="Jane Doe", role="CEO")
+        b = dict(a, owner=" jane  DOE ", shares="200")
+        c = dict(a, date="2026-12-01", url="https://www.sec.gov/second")
+        d = dict(a, owner="John Doe", role="CFO", url="https://www.sec.gov/third")
+        row = insider_activity([a,b,c,d], today)["ABC"]
+        self.assertEqual(row["buyer_count"],2)
+        self.assertEqual(row["filing_count"],3)
+        self.assertEqual(row["repeat_buyer_count"],1)
+        self.assertTrue(row["cluster_within_7_days"])
+        self.assertEqual(row["buyers"][0]["roles"],["CEO"])
+
+    def test_activity_single_filing(self):
+        from datetime import date
+        a = dict(insider(), owner="Jane Doe")
+        row = insider_activity([a,dict(a,date="2026-12-01")],date(2026,12,5))["ABC"]
+        self.assertEqual(row["repeat_buyer_count"],0)
+        self.assertEqual(row["filing_count"],1)
+
+    def test_activity_exclusions(self):
+        from datetime import date
+        a = dict(insider(),owner="Jane Doe")
+        rows = [dict(a,kind="S"),dict(a,date="2026-11-05"),dict(a,date="2026-12-06"),dict(a,owner=""),dict(a,date="bad")]
+        self.assertEqual(insider_activity(rows,date(2026,12,5)),{})
+
+    def test_activity_no_cluster(self):
+        from datetime import date
+        a = dict(insider(),owner="Jane Doe")
+        b = dict(a,owner="John Doe",date="2026-11-20")
+        self.assertFalse(insider_activity([a,b],date(2026,12,5))["ABC"]["cluster_within_7_days"])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
