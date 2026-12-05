@@ -185,5 +185,42 @@ class AdapterTests(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertEqual(collect(data(headline(title)), data(), data())["items"], [])
 
+    def test_explicit_recipient(self):
+        for title, ticker, score in (
+            ("Millionenauftrag für Siemens", "XETRA:SIE", 25),
+            ("Neues Patent für ASML erteilt", "ASML", 15),
+            ("US-Regierung vergibt Großauftrag an Rocket Lab", "RKLB", 25),
+            ("Staatliche Förderung für Vestas bewilligt", "CPH:VWS", 25),
+            ("Major contract awarded to Siemens", "XETRA:SIE", 25),
+            ("New patent granted to ASML", "ASML", 15),
+            ("Rekordumsatz bei Siemens", "XETRA:SIE", 20),
+            ("Record profit at NVIDIA", "NVDA", 20),
+        ):
+            with self.subTest(title=title):
+                result = collect(data(headline(title)), data(), data())
+                self.assertEqual(len(result["items"]), 1)
+                self.assertEqual(result["items"][0]["company_id"], ticker)
+                self.assertEqual(result["items"][0]["score"], score)
+                self.assertEqual(result["diagnostics"]["news"]["recipient_matched"], 1)
+
+    def test_recipient_rejections(self):
+        for title in (
+            "Millionenauftrag für Siemens und ABB",
+            "Möglicher Millionenauftrag für Siemens",
+            "Millionenauftrag für Siemens geplant",
+            "Kein Millionenauftrag für Siemens",
+            "Großauftrag für Konkurrenten von Siemens",
+            "Major contract awarded to competitor of Siemens",
+            "Neues Patent für ASML abgelehnt",
+            "Analyst spricht über Umsatzwachstum bei Siemens",
+        ):
+            with self.subTest(title=title):
+                self.assertEqual(collect(data(headline(title)), data(), data())["items"], [])
+
+    def test_recipient_risk_unchanged(self):
+        result = collect(data(), data(), data(headline("Millionenauftrag für Siemens", level="high")))
+        self.assertEqual(result["diagnostics"]["risk"]["not_leading"], 1)
+        self.assertEqual(result["diagnostics"]["risk"]["recipient_matched"], 0)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
