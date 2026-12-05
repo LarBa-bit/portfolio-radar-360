@@ -28,14 +28,14 @@ class AdapterTests(unittest.TestCase):
         evidence=row["positive_reasons"][0]["evidence"]
         self.assertEqual(evidence["purchase_value"], "2500")
         self.assertIsNone(evidence["currency"])
-        self.assertEqual(row["score"],30)
+        self.assertEqual(row["score"],15)
     def test_buy(self):
-        self.assertEqual(collect(data(),data(insider()),data())["items"][0]["score"],30)
+        self.assertEqual(collect(data(),data(insider()),data())["items"][0]["score"],15)
     def test_sale(self):
         self.assertEqual(collect(data(),data(insider("S")),data())["items"],[])
     def test_exact_name(self):
         rows=collect(data(headline("Example Inc: Großauftrag")),data(insider()),data())["items"]
-        self.assertEqual(rows[0]["score"],55)
+        self.assertEqual(rows[0]["score"],40)
     def test_unknown_name(self):
         self.assertEqual(collect(data(headline("Other Inc: Großauftrag")),data(),data())["items"],[])
     def test_ambiguous_name(self):
@@ -43,10 +43,10 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(rows,[])
     def test_negation(self):
         rows=collect(data(headline("Example Inc: kein Großauftrag")),data(insider()),data())["items"]
-        self.assertEqual(rows[0]["score"],30)
+        self.assertEqual(rows[0]["score"],15)
     def test_duplicate(self):
         h=headline("Example Inc: Großauftrag")
-        self.assertEqual(collect(data(h,h),data(insider()),data())["items"][0]["score"],55)
+        self.assertEqual(collect(data(h,h),data(insider()),data())["items"][0]["score"],40)
     def test_risk(self):
         h=headline("Example Inc: Gewinnwarnung",level="high")
         self.assertEqual(collect(data(),data(insider()),data(h))["items"][0]["score"],0)
@@ -59,21 +59,21 @@ class AdapterTests(unittest.TestCase):
 
     def test_without_colon(self):
         rows=collect(data(headline("Example Inc erhält Großauftrag")),data(insider()),data())["items"]
-        self.assertEqual(rows[0]["score"],55)
+        self.assertEqual(rows[0]["score"],40)
     def test_english(self):
         rows=collect(data(headline("Example Inc wins major contract")),data(insider()),data())["items"]
-        self.assertEqual(rows[0]["score"],55)
+        self.assertEqual(rows[0]["score"],40)
     def test_english_negative(self):
         rows=collect(data(headline("Example Inc loses major contract")),data(insider()),data())["items"]
-        self.assertEqual(rows[0]["score"],30)
+        self.assertEqual(rows[0]["score"],15)
     def test_two_issuers(self):
         other=dict(insider("S","XYZ"),company="Other Corp")
         rows=collect(data(headline("Example Inc and Other Corp strategic partnership")),data(insider(),other),data())["items"]
-        self.assertEqual(rows[0]["score"],30)
+        self.assertEqual(rows[0]["score"],15)
     def test_legal_suffix_alias(self):
         issuer=dict(insider(),company="Example Robotics Corp")
         rows=collect(data(headline("Example Robotics wins major contract")),data(issuer),data())["items"]
-        self.assertEqual(rows[0]["score"],55)
+        self.assertEqual(rows[0]["score"],40)
 
     def test_activity(self):
         from datetime import date
@@ -107,6 +107,16 @@ class AdapterTests(unittest.TestCase):
         a = dict(insider(),owner="Jane Doe")
         b = dict(a,owner="John Doe",date="2026-11-20")
         self.assertFalse(insider_activity([a,b],date(2026,12,5))["ABC"]["cluster_within_7_days"])
+
+    def test_activity_scoring_integration(self):
+        from datetime import datetime, timezone, timedelta
+        today=datetime.now(timezone.utc).date()
+        a=dict(insider(),owner="Jane Doe",role="CEO",date=today.isoformat())
+        b=dict(a,owner="John Doe",role="Director",url="https://www.sec.gov/second")
+        c=dict(a,date=(today-timedelta(days=1)).isoformat(),url="https://www.sec.gov/third")
+        row=collect(data(),data(a,b,c),data())["items"][0]
+        self.assertEqual(row["score"],35)
+        self.assertEqual(row["positive_reasons"][0]["breakdown"],{"base":15,"executive":5,"repeat":5,"cluster":10})
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
