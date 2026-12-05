@@ -23,8 +23,24 @@ jobs:
         run: python3 scripts/test_opportunity_collect.py
       - name: Test Xetra directory
         run: python3 scripts/test_xetra_directory.py
+      - name: Test news history
+        run: python3 scripts/news_history.py --self-test
+      - name: Restore news history
+        uses: actions/cache/restore@v5
+        with:
+          path: history/news.json
+          key: news-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            news-history-v1-
       - name: Collect market news
         run: python3 scripts/news.py
+      - name: Merge news history
+        run: python3 scripts/news_history.py
+      - name: Save news history
+        uses: actions/cache/save@v5
+        with:
+          path: history/news.json
+          key: news-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Collect risk research hints
         run: python3 scripts/risk.py
       - name: Restore insider history
