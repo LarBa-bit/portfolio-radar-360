@@ -40,5 +40,23 @@ class AdapterTests(unittest.TestCase):
         row=collect(data(),data(insider()),data())["items"][0]
         self.assertEqual(row["positive_reasons"][0]["evidence"]["source"],"SEC Form 4")
 
+    def test_without_colon(self):
+        rows=collect(data(headline("Example Inc erhält Großauftrag")),data(insider()),data())["items"]
+        self.assertEqual(rows[0]["score"],55)
+    def test_english(self):
+        rows=collect(data(headline("Example Inc wins major contract")),data(insider()),data())["items"]
+        self.assertEqual(rows[0]["score"],55)
+    def test_english_negative(self):
+        rows=collect(data(headline("Example Inc loses major contract")),data(insider()),data())["items"]
+        self.assertEqual(rows[0]["score"],30)
+    def test_two_issuers(self):
+        other=dict(insider("S","XYZ"),company="Other Corp")
+        rows=collect(data(headline("Example Inc and Other Corp strategic partnership")),data(insider(),other),data())["items"]
+        self.assertEqual(rows[0]["score"],30)
+    def test_legal_suffix_alias(self):
+        issuer=dict(insider(),company="Example Robotics Corp")
+        rows=collect(data(headline("Example Robotics wins major contract")),data(issuer),data())["items"]
+        self.assertEqual(rows[0]["score"],55)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
