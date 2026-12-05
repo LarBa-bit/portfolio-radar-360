@@ -1,6 +1,7 @@
 """Conservative adapter for research hints, not trading signals."""
 import json
 import re
+from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from datetime import datetime, timezone
 from opportunity import build
@@ -11,6 +12,21 @@ RULES = [
     ("innovation", r"\b(?:produktneuheit|neues produkt|new product|product launch)\b"),
     ("partnership", r"\b(?:strategische partnerschaft|kooperation|strategic partnership)\b"),
 ]
+def purchase_value(item):
+    """Reported shares times price, in the reported currency, not assumed USD."""
+    if item.get("kind") != "P":
+        return None
+    try:
+        shares = Decimal(str(item.get("shares")))
+        price = Decimal(str(item.get("price")))
+        if not all(v.is_finite() and v > 0 and v.adjusted() <= 15 and v.adjusted() >= -12 for v in (shares, price)):
+            return None
+        with localcontext() as ctx:
+            ctx.prec = 64
+            return format(shares * price, "f")
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+
 def collect(news, insider, risk):
     signals = []
     names = {}
@@ -22,7 +38,8 @@ def collect(news, insider, risk):
         if name and ticker and item.get("kind") == "P":
             signals.append(dict(company_id=ticker, company=name,
                 category="insider_buy", event_id=item.get("url"),
-                url=item.get("url"), date=item.get("date"), source="SEC Form 4"))
+                url=item.get("url"), date=item.get("date"), source="SEC Form 4",
+                purchase_value=purchase_value(item), currency=None))
     aliases = {}
     for name, ids in names.items():
         short = re.sub(r"(?:[\s,.]+(?:inc|corp|corporation|ltd|limited|plc|co|ag|sa)\.?)+$", "", name).strip(" ,.")
