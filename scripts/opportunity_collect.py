@@ -1,6 +1,8 @@
 """Conservative adapter for research hints, not trading signals."""
 import json
 import re
+import os
+from urllib.request import Request, urlopen
 from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from datetime import datetime, timezone
@@ -79,7 +81,25 @@ def insider_activity(items, today):
                           "cluster_within_7_days": cluster, "buyers": details}
     return result
 
-def collect(news, insider, risk):
+def load_sec_directory():
+    agent = os.environ.get("SEC_USER_AGENT", "").strip()
+    if not agent:
+        return [], "SEC user agent missing"
+    try:
+        req = Request("https://www.sec.gov/files/company_tickers.json", headers={"User-Agent": agent})
+        with urlopen(req, timeout=30) as response:
+            payload = json.loads(response.read(10000000))
+        rows = [r for r in payload.values() if isinstance(r, dict)
+                and isinstance(r.get("title"), str) and isinstance(r.get("ticker"), str)
+                and isinstance(r.get("cik_str"), int)]
+        if not rows:
+            raise ValueError("Empty directory")
+        return rows, None
+    except Exception as exc:
+        return [], "SEC directory unavailable: " + type(exc).__name__
+
+
+def collect(news, insider, risk, directory=(), directory_error=None):
     signals = []
     diagnostics = {key: {"total": 0, "unmatched": 0, "ambiguous": 0, "not_leading": 0, "matched": 0, "negative_filter": 0, "no_rule": 0, "signal_headlines": 0, "categories": {}, "issuers": set()} for key in ("news", "risk")}
     names = {}
@@ -107,9 +127,42 @@ def collect(news, insider, risk):
         for alias in variants:
             aliases.setdefault(alias, set()).add(ticker)
 
+    established = {ticker for ids in aliases.values() for ticker in ids}
+    by_cik = {}
+    for row in directory:
+        by_cik.setdefault(row["cik_str"], []).append(row)
+    added = set()
+    for rows in by_cik.values():
+        tickers = {row["ticker"].strip().upper() for row in rows}
+        known = tickers & established
+        if len(known) == 1:
+            ticker = next(iter(known))
+        elif len(tickers) == 1:
+            ticker = next(iter(tickers))
+        else:
+            continue
+        if not ticker:
+            continue
+        for row in rows:
+            name = row["title"].strip()
+            full = name.casefold()
+            short = re.sub(r"(?:[\s,.]+(?:inc|corp|corporation|ltd|limited|plc|co|ag|sa)\.?)+$", "", full).strip(" ,.")
+            for alias in {full, short}:
+                if len(alias.split()) < 2 or len(alias) < 8:
+                    continue
+                aliases.setdefault(alias, set()).add(ticker)
+                display_names.setdefault(ticker, name)
+                added.add(ticker)
+    alias_index = {}
+    for alias in aliases:
+        first = re.search(r"\w+", alias)
+        if first:
+            alias_index.setdefault(first.group(), []).append(alias)
+
     def identity(title, stats):
         normalized = title.casefold().strip()
-        matches = [(alias, ids) for alias, ids in aliases.items()
+        candidates = {alias for word in set(re.findall(r"\w+", normalized)) for alias in alias_index.get(word, [])}
+        matches = [(alias, aliases[alias]) for alias in candidates
                    if re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", normalized)]
         ids = set().union(*(ids for _, ids in matches))
         if len(ids) != 1:
@@ -164,7 +217,8 @@ def collect(news, insider, risk):
         stats["unique_issuers"] = len(stats.pop("issuers"))
     return {"updated": datetime.now(timezone.utc).isoformat(),
             "diagnostics": diagnostics,
-            "coverage": "Limited SEC sample plus 12 public issuers; conservative headline attribution; unverified research hints",
+            "directory": {"source": "SEC company_tickers.json", "rows": len(directory), "usable_issuers": len(added), "aliases": len(aliases), "error": directory_error},
+            "coverage": "Limited SEC sample plus public aliases and SEC directory when available; conservative headline attribution; unverified research hints",
             "errors": {key: data.get("errors", []) for key, data in
                        [("news", news), ("insider", insider), ("risk", risk)]},
             "items": rows}
@@ -172,7 +226,9 @@ def collect(news, insider, risk):
 if __name__ == "__main__":
     data = [json.loads(Path(p).read_text(encoding="utf-8"))
             for p in ("news.json", "insider.json", "risk.json")]
-    result = collect(*data)
+    directory, directory_error = load_sec_directory()
+    result = collect(*data, directory=directory, directory_error=directory_error)
+    print("Issuer directory: " + json.dumps(result["directory"], sort_keys=True))
     Path("opportunity.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     print(f"Opportunity research hints: {len(result['items'])}")
     print("Opportunity diagnostics: " + json.dumps(result["diagnostics"], sort_keys=True))
