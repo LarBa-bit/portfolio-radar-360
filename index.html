@@ -339,24 +339,26 @@ async function loadFilings(target){
   const data=await res.json();if(!Array.isArray(data.items))throw Error('Invalid data');
   root.replaceChildren();
   root.append(el('p',data.items.length+' Einreichungen · '+data.successful_indexes+' Tagesindizes · Stand: '+new Date(data.updated).toLocaleString('de-DE')));
-  root.append(el('p','8-K-Kategorien aus offiziellen SEC-Abschnittsangaben; keine Volltextanalyse oder Anlagebewertung. Tagesindizes können verzögert verfügbar sein.'));
+  root.append(el('p','8-K-Kategorien und regelbasierte Textbelege aus ausgewählten Hauptberichten; keine Anlagebewertung. Tagesindizes können verzögert verfügbar sein.'));
   if(data.errors?.length)root.append(el('p','Teilabruf / fehlende Tagesindizes: '+data.errors.join(', ')));
   if(data.event_analysis){const a=data.event_analysis;root.append(el('p',a.classified+' von '+a.eligible+' 8-K-Meldungen kategorisiert · '+a.requests+' neue Abrufe · '+a.errors.length+' Abruffehler'));}
+  if(data.text_coverage){const t=data.text_coverage;root.append(el('p',t.analyzed+' von '+t.eligible+' Hauptberichten geprüft · '+t.with_hints+' mit Textbelegen · '+t.errors.length+' Abruf-/Analysefehler'));}
   const controls=el('div');controls.className='feedfilters';
   const query=el('input');query.placeholder='Unternehmen oder CIK suchen';query.setAttribute('aria-label','Unternehmen oder CIK suchen');
   const form=el('select');form.setAttribute('aria-label','Formularart');
   for(const key of ['Alle Formulare','8-K','6-K','10-Q','10-K','20-F']){const o=el('option',key);o.value=key;form.append(o)}
   const count=el('p');count.setAttribute('role','status');const list=el('div');const more=el('button','Weitere Meldungen');let limit=50;
-  const event=el('select');event.setAttribute('aria-label','Ereignisfilter');for(const key of ['Alle Ereignisse','Risikohinweise','Prüfbedarf','Kategorisiert']){const o=el('option',key);event.append(o)}
+  const event=el('select');event.setAttribute('aria-label','Ereignisfilter');for(const key of ['Alle Ereignisse','Risikohinweise','Prüfbedarf','Kategorisiert','Mit Textbelegen']){const o=el('option',key);event.append(o)}
   controls.append(query,form,event);root.append(controls,count,list,more);
   function render(){
    const q=query.value.trim().toLowerCase();
-   const rows=data.items.filter(x=>(form.value==='Alle Formulare'||x.form?.split('/')[0]===form.value)&&(!q||String(x.company).toLowerCase().includes(q)||String(x.cik).includes(q))&&(event.value==='Alle Ereignisse'||(event.value==='Kategorisiert'&&x.events?.length)||(event.value==='Risikohinweise'&&x.events?.some(e=>e.level==='risiko'))||(event.value==='Prüfbedarf'&&x.events?.some(e=>e.level==='prüfen'))));
+   const rows=data.items.filter(x=>(form.value==='Alle Formulare'||x.form?.split('/')[0]===form.value)&&(!q||String(x.company).toLowerCase().includes(q)||String(x.cik).includes(q))&&(event.value==='Alle Ereignisse'||(event.value==='Mit Textbelegen'&&x.text_analysis?.hints?.length)||(event.value==='Kategorisiert'&&x.events?.length)||(event.value==='Risikohinweise'&&x.events?.some(e=>e.level==='risiko'))||(event.value==='Prüfbedarf'&&x.events?.some(e=>e.level==='prüfen'))));
    count.textContent=Math.min(limit,rows.length)+' von '+rows.length+' Meldungen';list.replaceChildren();
    for(const x of rows.slice(0,limit)){
     const a=el('article');a.append(el('strong',x.company),el('span',x.form+' · '+x.date),el('small','SEC EDGAR · CIK '+x.cik));
     try{const u=new URL(x.url);if(u.protocol==='https:'&&u.hostname==='www.sec.gov')a.append(link('Originalmeldung',u.href))}catch{}
     if(x.events?.length){const labels=el('small',x.events.map(e=>e.code+' · '+e.label+(e.level==='risiko'?' [Risikohinweis]':'')).join(' | '));a.append(labels)}else if(x.form?.split('/')[0]==='8-K')a.append(el('small','Noch nicht kategorisiert'));
+    if(x.text_analysis){const d=el('details');d.style.gridColumn='1 / -1';d.append(el('summary',x.text_analysis.hints.length?'Textbelege ('+x.text_analysis.hints.length+')':'Hauptbericht geprüft – kein Regel-Treffer'));for(const h of x.text_analysis.hints){d.append(el('p',h.label),el('p',h.excerpt));if(h.amounts.length)d.append(el('small','Beträge im Textumfeld (Zuordnung prüfen): '+h.amounts.join(', ')))}try{const u=new URL(x.text_analysis.source);if(u.protocol==='https:'&&u.hostname==='www.sec.gov')d.append(link('SEC-Originaltext',u.href))}catch{}a.append(d)}
     list.append(a);
    }
    more.hidden=limit>=rows.length;
