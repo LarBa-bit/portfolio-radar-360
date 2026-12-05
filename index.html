@@ -278,6 +278,7 @@ async function loadOpportunity(target){
     const header=el('div',undefined,'opportunity-header');
     header.append(el('strong',x.company+' ('+x.company_id+')'),el('span',labels[x.priority][0],'signal '+labels[x.priority][1]));
     a.append(header,el('b',x.score+' / 100 Punkte','opportunity-score'));
+    if(x.sec_shadow){const d=el('details');d.append(el('summary','SEC-Testbewertung: '+x.sec_shadow.score+' / 100 ('+(x.sec_shadow.delta>=0?'+':'')+x.sec_shadow.delta+')'));d.append(el('p','Experimentell – bisherige Bewertung und Rangfolge bleiben unverändert.'));for(const e of x.sec_shadow.reasons||[]){d.append(el('p',e.label+' · +'+e.points+' Punkte'),el('small',e.excerpt||''));try{const u=new URL(e.url);if(u.protocol==='https:'&&u.hostname==='www.sec.gov')d.append(link('SEC-Meldung',u.href))}catch{}}a.append(d);}
     const meter=el('progress');meter.max=100;meter.value=x.score;meter.setAttribute('aria-label','Recherchepriorität');a.append(meter);
     const totals=el('div',undefined,'opportunity-totals');
     for(const [label,value,cls] of [['Chancenpunkte',x.positive_points,'positive'],['Risikoabzug',x.risk_deduction,'negative']]){
