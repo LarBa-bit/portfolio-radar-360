@@ -32,12 +32,12 @@ class Body(HTMLParser):
     def handle_data(self, data):
         if not self.hidden:
             self.parts.append(data)
-def extract(html):
+def extract(html, exhibit=False):
     parser = Body()
     parser.feed(html)
     text = " ".join(" ".join(parser.parts).split())
-    if len(text) < 100 or not re.search(r"\b(?:form\s+8-k|item\s+\d\.\d{2})\b", text, re.I):
-        raise ValueError("Primary report not recognized")
+    if len(text) < 100 or (not exhibit and not re.search(r"\b(?:form\s+8-k|item\s+\d\.\d{2})\b", text, re.I)):
+        raise ValueError("Document not recognized")
     results = []
     for label, pattern in RULES:
         for m in re.finditer(pattern,text,re.I):
@@ -61,6 +61,35 @@ def primary_document(raw, form):
         if kind and body and kind.group(1).strip().upper()==form:
             return body.group(1)
     raise ValueError("Primary document missing")
+
+def analyze_submission(raw, form, source):
+    hints = extract(primary_document(raw, form))
+    for h in hints:
+        h["document"] = "Hauptbericht"
+    exhibits, skipped, seen = 0, 0, set()
+    for doc in re.findall(r"<DOCUMENT>(.*?)</DOCUMENT>", raw, re.S|re.I):
+        kind = re.search(r"<TYPE>\s*([^\r\n<]+)", doc, re.I)
+        if not kind or not re.fullmatch(r"EX-99(?:\.\d+)?", kind.group(1).strip(), re.I):
+            continue
+        body = re.search(r"<TEXT>(.*?)</TEXT>", doc, re.S|re.I)
+        filename = re.search(r"<FILENAME>\s*([^\r\n<]+)", doc, re.I)
+        name = filename.group(1).strip() if filename else ""
+        if not body or not re.fullmatch(r"[A-Za-z0-9_.-]+\.(?:html?|txt)", name, re.I) or exhibits >= 5:
+            skipped += 1
+            continue
+        if name in seen:
+            continue
+        seen.add(name)
+        try:
+            found = extract(body.group(1), exhibit=True)
+        except ValueError:
+            skipped += 1
+            continue
+        exhibits += 1
+        for h in found:
+            h["document"] = kind.group(1).strip() + " · " + name
+            hints.append(h)
+    return {"hints": hints, "source": source, "exhibits": exhibits, "exhibits_skipped": skipped}
 
 def main():
     path=Path("filings.json")
@@ -95,8 +124,7 @@ def main():
                 payload=response.read(12000001)
             if len(payload)>12000000:
                 raise ValueError("Submission exceeds limit")
-            hints=extract(primary_document(payload.decode("utf-8",errors="replace"),row["form"]))
-            saved[url]={"hints":hints,"source":source}
+            saved[url]=analyze_submission(payload.decode("utf-8",errors="replace"),row["form"],source)
             row["text_analysis"]=saved[url]
         except HTTPError as exc:
             errors.append(f"{row['cik']}: HTTP {exc.code}")
@@ -106,7 +134,7 @@ def main():
             errors.append(f"{row['cik']}: {type(exc).__name__}: {exc}")
         finally:
             time.sleep(.5)
-    data["text_coverage"]={"eligible":len(targets),"analyzed":len(saved),"with_hints":sum(bool(x["hints"]) for x in saved.values()),"requests":attempts,"errors":errors}
+    data["text_coverage"]={"eligible":len(targets),"analyzed":len(saved),"with_hints":sum(bool(x["hints"]) for x in saved.values()),"requests":attempts,"errors":errors,"exhibits":sum(x.get("exhibits",0) for x in saved.values()),"exhibits_skipped":sum(x.get("exhibits_skipped",0) for x in saved.values()),"with_exhibit_hints":sum(any(h.get("document","").startswith("EX-99") for h in x["hints"]) for x in saved.values())}
     cache.parent.mkdir(exist_ok=True)
     cache.write_text(json.dumps(saved,ensure_ascii=False),encoding="utf-8")
     path.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
@@ -134,6 +162,16 @@ def self_test():
     assert extract(prefix+"The company was awarded a supply contract.")[0]["label"]=="Kundenauftrag"
     assert extract(prefix+"The company entered into a contract.")[0]["label"]=="Vertrag – Art unklar"
     assert extract(prefix+"The company entered into a contract.")[0]["status"]=="Neuheit ungeklärt"
-    print("SEC text self-test: 14 checks passed")
+    main_doc = "<DOCUMENT><TYPE>8-K\n<TEXT>"+prefix+"</TEXT></DOCUMENT>"
+    exhibit = "<DOCUMENT><TYPE>EX-99.1\n<FILENAME>release.htm\n<TEXT>"+("Company press release. "*10)+"The company raised its guidance.</TEXT></DOCUMENT>"
+    result = analyze_submission(main_doc+exhibit,"8-K","source")
+    assert result["exhibits"] == 1
+    assert result["hints"][0]["label"] == "Prognoseanhebung"
+    assert result["hints"][0]["document"] == "EX-99.1 · release.htm"
+    assert analyze_submission(main_doc+exhibit.replace("EX-99.1","EX-101"),"8-K","source")["exhibits"] == 0
+    assert analyze_submission(main_doc+exhibit.replace("release.htm","release.pdf"),"8-K","source")["exhibits_skipped"] == 1
+    assert analyze_submission(main_doc+exhibit+exhibit,"8-K","source")["exhibits"] == 1
+    assert analyze_submission(main_doc,"8-K","source")["exhibits"] == 0
+    print("SEC text self-test: 21 checks passed")
 if __name__=="__main__":
     self_test() if "--self-test" in sys.argv else main()
