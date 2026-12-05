@@ -6,24 +6,48 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 FORMS = {"8-K", "6-K", "10-Q", "10-K", "20-F"}
-def parse_index(raw):
+def parse_index(raw, diagnostics=None):
+    from collections import Counter
+    stats = Counter()
+    examples = {}
     rows = []
     for line in raw.splitlines():
         parts = [part.strip() for part in line.split("|")]
         if len(parts) != 5:
             continue
         cik, name, form, date, path = parts
-        if form.removesuffix("/A") not in FORMS or not cik.isdigit() or not name.strip():
+        if not cik.isdigit():
             continue
-        if not re.fullmatch(r"edgar/data/\d+/\d{10}-\d{2}-\d{6}\.txt", path):
+        stats["records"] += 1
+        if form.removesuffix("/A") not in FORMS or not name.strip():
+            stats["other_form_or_missing_name"] += 1
             continue
-        try:
-            datetime.strptime(date, "%Y-%m-%d")
-        except ValueError:
+        path = path.removeprefix("/").removeprefix("Archives/")
+        match = re.fullmatch(r"edgar/data/(\d+)/(?:\d{18}/)?(\d{10}-\d{2}-\d{6})(?:\.txt|-index\.html?)", path)
+        if not match:
+            stats["invalid_path"] += 1
+            examples.setdefault("path", path[:160])
             continue
+        parsed = None
+        for fmt in ("%Y-%m-%d", "%Y%m%d", "%Y/%m/%d"):
+            try:
+                parsed = datetime.strptime(date, fmt).date().isoformat()
+                break
+            except ValueError:
+                pass
+        if parsed is None:
+            stats["invalid_date"] += 1
+            examples.setdefault("date", date[:40])
+            continue
+        date = parsed
+        folder, accession = match.groups()
+        url = f"https://www.sec.gov/Archives/edgar/data/{folder}/{accession.replace('-', '')}/{accession}-index.htm"
+        stats["accepted"] += 1
         rows.append({"cik": cik, "company": name, "form": form, "date": date,
-                     "url": "https://www.sec.gov/Archives/" + path[:-4] + "-index.html",
+                     "url": url,
                      "source": "SEC EDGAR", "status": "filing_metadata"})
+    if diagnostics is not None:
+        diagnostics.update({"counts": dict(stats), "examples": examples})
     return rows
 
 def decode_index(payload):
@@ -42,7 +66,12 @@ def fetch_index(url, agent):
         print(f"SEC index response: {response.status}, {response.headers.get('Content-Type', 'unknown')}, {len(payload)} bytes")
     if len(payload) > 100000000:
         raise ValueError("Index exceeds size limit")
-    return parse_index(decode_index(payload))
+    diagnostics = {}
+    rows = parse_index(decode_index(payload), diagnostics)
+    print("SEC index parse: " + json.dumps(diagnostics))
+    if not diagnostics["counts"].get("records"):
+        raise ValueError("No index records recognized")
+    return rows
 
 def main():
     now = datetime.now(timezone.utc)
@@ -60,9 +89,14 @@ def main():
                 continue
             url = f"https://www.sec.gov/Archives/edgar/daily-index/{day.year}/QTR{(day.month-1)//3+1}/master.{day:%Y%m%d}.idx"
             try:
-                for row in fetch_index(url, agent):
-                    if row["date"] == day.isoformat():
-                        rows[row["url"]] = row
+                parsed = fetch_index(url, agent)
+                matching = [row for row in parsed if row["date"] == day.isoformat()]
+                print(f"SEC daily {day}: {len(parsed)} accepted, {len(matching)} date matches")
+                if not matching:
+                    missing.add(day)
+                    errors.append(f"{day}: no matching target filings; checking quarterly index")
+                for row in matching:
+                    rows[row["url"]] = row
                 successful += 1
             except HTTPError as exc:
                 missing.add(day)
@@ -100,7 +134,7 @@ def self_test():
     sample = "123|Example Inc|8-K|2026-12-04|edgar/data/123/0000000123-26-000001.txt"
     row = parse_index(sample)[0]
     assert row["form"] == "8-K"
-    assert row["url"].endswith("0000000123-26-000001-index.html")
+    assert row["url"] == "https://www.sec.gov/Archives/edgar/data/123/000000012326000001/0000000123-26-000001-index.htm"
     assert parse_index(sample.replace("8-K", "4")) == []
     assert parse_index(sample.replace("8-K", "6-K/A"))[0]["form"] == "6-K/A"
     assert parse_index(sample.replace("2026-12-04", "bad")) == []
@@ -115,7 +149,14 @@ def self_test():
         pass
     else:
         raise AssertionError("HTML accepted as index")
-    print("SEC filings self-test: 10 checks passed")
+    assert parse_index(sample.replace("2026-12-04", "20261204"))[0]["date"] == "2026-12-04"
+    assert parse_index(sample.replace("2026-12-04", "2026/12/04"))[0]["date"] == "2026-12-04"
+    assert parse_index(sample.replace("edgar/data/", "/Archives/edgar/data/")) == [row]
+    assert parse_index(sample.replace("123/0000000123-", "123/000000012326000001/0000000123-")) == [row]
+    diag = {}
+    parse_index(sample.replace("2026-12-04", "bad"), diag)
+    assert diag["counts"]["invalid_date"] == 1
+    print("SEC filings self-test: 15 checks passed")
 
 if __name__ == "__main__":
     self_test() if "--self-test" in sys.argv else main()
