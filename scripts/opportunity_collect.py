@@ -119,9 +119,17 @@ def load_sec_directory():
         return [], "SEC directory unavailable: " + type(exc).__name__
 
 
-def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), xetra_error=None):
+def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), xetra_error=None, rejected_samples=None):
     signals = []
     diagnostics = {key: {"total": 0, "unmatched": 0, "ambiguous": 0, "not_leading": 0, "recipient_matched": 0, "matched": 0, "negative_filter": 0, "no_rule": 0, "signal_headlines": 0, "categories": {}, "issuers": set()} for key in ("news", "risk")}
+    def sample(reason, title, item, is_risk):
+        if rejected_samples is None or is_risk:
+            return
+        bucket = rejected_samples.setdefault(reason, [])
+        title = " ".join(title.split())[:500]
+        if len(bucket) < 20 and not any(row["title"].casefold() == title.casefold() for row in bucket):
+            bucket.append({"title": title, "source": str(item.get("source") or "")[:150], "url": str(item.get("url") or "")[:2000]})
+
     names = {}
     for item in insider.get("items", []):
         name = item.get("company", "").strip()
@@ -210,8 +218,11 @@ def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), x
             source = item.get("source") or ""
             if source and title.endswith(" - " + source):
                 title = title[:-(len(source) + 3)]
+            before = stats["not_leading"]
             match = identity(title, stats, is_risk)
             if not match:
+                if stats["not_leading"] > before:
+                    sample("not_leading", title, item, is_risk)
                 continue
             name, ticker, recipient = match
             stats["matched"] += 1
@@ -229,11 +240,14 @@ def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), x
             elif not re.search(r"\b(?:kein|keine|verliert|verloren|gerücht|möglich|könnte|storniert|lost|loses|cancelled|canceled|rumor|rumour|could|may|no|not|denies|verliere|ohne|potential|possible|expected|expects|erwartet|geplant|plant|droht|declines|falls|rückgang|sinkt|verfehlt|misses|slows|slowdown|cuts|senkt|keinen|keinem|keiner|keines|nicht|angeblich|unbestätigt|spekulation|spekulationen|prüft|erwägt|verhandelt|verhandlungen|talks|considering|considers|plans|planning|seeks|seeking|bids|bid|reportedly|allegedly|unconfirmed|might|would|if|failed|fails|failure|delayed|delay|verschoben|scheitert|gescheitert|verzögert|enttäuscht|warns|warning|gewinnwarnung|profit warning|slower|schwächer|weniger|lower|despite|trotz)\b", title, re.I):
                 matched_rules = recipient or [category for category, pattern in RULES if re.search(pattern, title, re.I)]
                 stats["signal_headlines" if matched_rules else "no_rule"] += 1
+                if not matched_rules:
+                    sample("no_rule", title, item, is_risk)
                 for category in matched_rules:
                     stats["categories"][category] = stats["categories"].get(category, 0) + 1
                     signals.append(dict(base, category=category))
             else:
                 stats["negative_filter"] += 1
+                sample("negative_filter", title, item, is_risk)
     activity = insider_activity(insider.get("items", []), datetime.now(timezone.utc).date())
     rows = build(signals, activity)
     for row in rows:
@@ -254,9 +268,16 @@ if __name__ == "__main__":
             for p in ("news.json", "insider.json", "risk.json")]
     directory, directory_error = load_sec_directory()
     xetra, xetra_error = load_xetra()
-    result = collect(*data, directory=directory, directory_error=directory_error, xetra=xetra, xetra_error=xetra_error)
+    rejected_samples = {}
+    result = collect(*data, rejected_samples=rejected_samples, directory=directory, directory_error=directory_error, xetra=xetra, xetra_error=xetra_error)
     print("Xetra directory: " + json.dumps(result["xetra_directory"], sort_keys=True))
     print("Issuer directory: " + json.dumps(result["directory"], sort_keys=True))
     Path("opportunity.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     print(f"Opportunity research hints: {len(result['items'])}")
     print("Opportunity diagnostics: " + json.dumps(result["diagnostics"], sort_keys=True))
+
+    for reason in ("no_rule", "not_leading", "negative_filter"):
+        samples = rejected_samples.get(reason, [])
+        print(f"Rejected news samples {reason}: {len(samples)}")
+        for entry in samples:
+            print("Rejected news sample: " + json.dumps(entry, ensure_ascii=True))
