@@ -6,10 +6,10 @@ from datetime import datetime, timezone
 from opportunity import build
 
 RULES = [
-    ("major_order", r"\b(?:großauftrag|grossauftrag)\b"),
-    ("growth", r"\b(?:umsatzwachstum|gewinnwachstum)\b"),
-    ("innovation", r"\b(?:produktneuheit|neues produkt)\b"),
-    ("partnership", r"\b(?:strategische partnerschaft|kooperation)\b"),
+    ("major_order", r"\b(?:großauftrag|grossauftrag|major contract|large order|contract award)\b"),
+    ("growth", r"\b(?:umsatzwachstum|gewinnwachstum|revenue growth|earnings growth)\b"),
+    ("innovation", r"\b(?:produktneuheit|neues produkt|new product|product launch)\b"),
+    ("partnership", r"\b(?:strategische partnerschaft|kooperation|strategic partnership)\b"),
 ]
 def collect(news, insider, risk):
     signals = []
@@ -23,13 +23,29 @@ def collect(news, insider, risk):
             signals.append(dict(company_id=ticker, company=name,
                 category="insider_buy", event_id=item.get("url"),
                 url=item.get("url"), date=item.get("date"), source="SEC Form 4"))
+    aliases = {}
+    for name, ids in names.items():
+        short = re.sub(r"(?:[\s,.]+(?:inc|corp|corporation|ltd|limited|plc|co|ag|sa)\.?)+$", "", name).strip(" ,.")
+        for alias in {name, short}:
+            # Short generic single words are not inferred as aliases.
+            if alias and (alias == name or len(alias.split()) >= 2):
+                aliases.setdefault(alias, set()).update(ids)
+
     def identity(title):
-        # Only exact issuer names at the beginning of a headline.
-        matches = [(name, ids) for name, ids in names.items()
-                   if re.match(re.escape(name) + r"\s*:", title.casefold())]
-        if len(matches) == 1 and len(matches[0][1]) == 1:
-            return matches[0][0], next(iter(matches[0][1]))
-        return None
+        normalized = title.casefold()
+        matches = [(alias, ids) for alias, ids in aliases.items()
+                   if re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", normalized)]
+        ids = set().union(*(ids for _, ids in matches))
+        if len(ids) != 1:
+            return None
+        # Require the issuer to lead the headline, not merely be mentioned.
+        leading = [alias for alias, _ in matches
+                   if re.match(re.escape(alias) + r"(?!\w)", normalized)]
+        if not leading:
+            return None
+        ticker = next(iter(ids))
+        name = next(name for name, values in names.items() if ticker in values)
+        return name, ticker
     for data, is_risk in [(news, False), (risk, True)]:
         for item in data.get("items", []):
             title = item.get("title", "")
@@ -44,12 +60,12 @@ def collect(news, insider, risk):
                         date=item.get("date"))
             if is_risk:
                 signals.append(dict(base, category="risk", risk_level=item.get("level")))
-            elif not re.search(r"\b(?:kein|keine|verliert|verloren|gerücht|möglich|könnte|storniert)\b", title, re.I):
+            elif not re.search(r"\b(?:kein|keine|verliert|verloren|gerücht|möglich|könnte|storniert|lost|loses|cancelled|canceled|rumor|rumour|could|may|no|not|denies|verliere|ohne)\b", title, re.I):
                 for category, pattern in RULES:
                     if re.search(pattern, title, re.I):
                         signals.append(dict(base, category=category))
     return {"updated": datetime.now(timezone.utc).isoformat(),
-            "coverage": "Limited SEC sample and exact issuer-prefix headline matches; unverified research hints",
+            "coverage": "Limited SEC sample and issuer-prefix and conservative legal-suffix aliases; unverified research hints",
             "errors": {key: data.get("errors", []) for key, data in
                        [("news", news), ("insider", insider), ("risk", risk)]},
             "items": build(signals)}
