@@ -6,7 +6,10 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 RULES = [
- ("Vertrag / Auftrag", r"\b(?:entered into|was awarded|has been awarded|signed)\s+(?:a |an |the )?(?:new )?(?:contract|agreement|purchase order)\b"),
+ ("Fusion / Übernahme", r"\b(?:entered into|signed|executed)\s+(?:an? |the )?(?:agreement and plan of merger|merger agreement|acquisition agreement|stock purchase agreement)\b"),
+ ("Finanzierung", r"\b(?:entered into|signed|executed)\s+(?:an? |the )?(?:new )?(?:credit agreement|loan agreement|financing agreement|credit facility)\b"),
+ ("Kundenauftrag", r"\b(?:was awarded|has been awarded|received|secured|signed|entered into)\s+(?:an? |the )?(?:new )?(?:customer contract|supply contract|supply agreement|purchase order|sales contract)\b"),
+ ("Vertrag – Art unklar", r"\b(?:entered into|was awarded|has been awarded|signed)\s+(?:an? |the )?(?:new )?(?:contract|agreement)\b"),
  ("Prognoseanhebung", r"\b(?:raised|increased|is raising)\s+(?:its |our |the )?(?:full.year )?(?:revenue |earnings )?(?:guidance|outlook)\b"),
  ("Prognosesenkung", r"\b(?:lowered|reduced|is lowering)\s+(?:its |our |the )?(?:full.year )?(?:revenue |earnings )?(?:guidance|outlook)\b"),
  ("Liquiditätsrisiko", r"\bsubstantial doubt about (?:the |our )?(?:company.s |ability to )?.{0,80}continue as a going concern\b"),
@@ -41,8 +44,13 @@ def extract(html):
             excerpt = text[max(0,m.start()-110):min(len(text),m.end()+180)]
             if re.search(r"\b(?:may|might|could|would|if|not|never|no longer|expects? to|plans? to)\b",excerpt,re.I):
                 continue
+            if label == "Vertrag – Art unklar" and re.search(r"\b(?:merger|acquisition|credit|loan|financing|customer contract|supply agreement|supply contract|sales contract)\b", excerpt, re.I):
+                continue
+            prior = text[max(0,m.start()-350):m.start()]
+            historical = bool(re.search(r"\b(?:as previously (?:disclosed|announced|reported)|previously (?:disclosed|announced|reported)|as disclosed in)\b",prior,re.I))
+            status = "Bereits bekannt laut Bericht" if historical else "Neuheit ungeklärt"
             amounts = re.findall(r"(?:US\$|\$)\s?\d[\d,.]*(?:\s?(?:million|billion|thousand))?",excerpt,re.I)
-            results.append({"label":label,"excerpt":excerpt,"amounts":list(dict.fromkeys(amounts))})
+            results.append({"label":label,"status":status,"excerpt":excerpt,"amounts":list(dict.fromkeys(amounts))})
             break
     return results
 
@@ -119,6 +127,13 @@ def self_test():
         pass
     else:
         raise AssertionError("Invalid report accepted")
-    print("SEC text self-test: 8 checks passed")
+    merger = extract(prefix+"As previously disclosed, on September 6, 2026, WaFd entered into an Agreement and Plan of Merger with EverBank.")
+    assert [x["label"] for x in merger]==["Fusion / Übernahme"]
+    assert merger[0]["status"]=="Bereits bekannt laut Bericht"
+    assert extract(prefix+"The company entered into a credit agreement.")[0]["label"]=="Finanzierung"
+    assert extract(prefix+"The company was awarded a supply contract.")[0]["label"]=="Kundenauftrag"
+    assert extract(prefix+"The company entered into a contract.")[0]["label"]=="Vertrag – Art unklar"
+    assert extract(prefix+"The company entered into a contract.")[0]["status"]=="Neuheit ungeklärt"
+    print("SEC text self-test: 14 checks passed")
 if __name__=="__main__":
     self_test() if "--self-test" in sys.argv else main()
