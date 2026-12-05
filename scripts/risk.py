@@ -101,7 +101,7 @@ if __name__ == "__main__":
     if "--self-test" in sys.argv:
         self_test()
     else:
-        data = json.loads(Path("news.json").read_text(encoding="utf-8"))
+        data = json.loads(Path("history/news.json" if Path("history/news.json").exists() else "news.json").read_text(encoding="utf-8"))
         result = build(data)
         Path("risk.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
         print(f"Risk research hints: {len(result['items'])}")
