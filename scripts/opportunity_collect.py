@@ -33,7 +33,7 @@ RULES = [
 # Explicit recipient structures only; do not treat arbitrary mentions as subjects.
 RECIPIENT_RULES = [
     ("major_order", r"(?:millionenauftrag|großauftrag|grossauftrag|auftrag|(?:staatliche )?(?:fördermittel|förderung)) für {issuer}(?: bewilligt| erteilt)?"),
-    ("major_order", r"(?:us-regierung|bundesregierung|regierung) vergibt (?:einen )?(?:großauftrag|millionenauftrag|auftrag) an {issuer}"),
+    ("major_order", r"(?:us-regierung|bundesregierung|regierung) vergibt (?:einen )?(?:grossauftrag|millionenauftrag|auftrag) an {issuer}"),
     ("major_order", r"(?:major contract|large order|(?:government |federal )?grant) (?:awarded to|for) {issuer}"),
     ("innovation", r"(?:neues )?patent für {issuer} erteilt"),
     ("innovation", r"(?:new )?patent granted to {issuer}"),
