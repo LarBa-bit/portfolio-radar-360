@@ -20,6 +20,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test risk engine
         run: python3 scripts/risk.py --self-test
+      - name: Test opportunity engine
+        run: python3 scripts/test_opportunity.py
       - name: Collect market news
         run: python3 scripts/news.py
       - name: Collect risk research hints
