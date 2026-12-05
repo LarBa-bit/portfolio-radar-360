@@ -52,6 +52,37 @@ class Body(HTMLParser):
     def handle_data(self, data):
         if not self.hidden:
             self.parts.append(data)
+# Only explicit grammatical links to the matched event are accepted.
+MONEY = r"(?:US\$|\$|USD\s+|EUR\s+|€|GBP\s+|£)\s*\d+(?:,\d{3})*(?:\.\d+)?(?:\s+(?:million|billion|thousand))?"
+def metrics_for(label, matched, tail):
+    metrics = []
+    def add(name, value):
+        metrics.append({"name":name,"value":value})
+    if label in ("Umsatzwachstum","Gewinnwachstum"):
+        pct = re.search(r"\d+(?:\.\d+)?\s*(?:%|percent)",matched,re.I)
+        if pct:
+            add("Wachstumsrate",pct.group())
+        return metrics
+    # Stop at sentence boundaries, preserving decimal points.
+    tail = re.split(r"(?<!\d)\.(?=\s|$)|(?<=\d)\.(?=\s|$)|[;!?]",tail,maxsplit=1)[0]
+    if re.search(r"\b(?:up to|at least|approximately|about|between|subject to|potential|may|could|excluding|including|or)\b",tail,re.I):
+        return metrics
+    names = {"Kundenauftrag":"Vertragswert","Finanzierung":"Finanzierungsbetrag",
+             "Aktienrückkauf":"Rückkaufvolumen","Kapitalerhöhung":"Platzierungsvolumen"}
+    if label not in names:
+        return metrics
+    amount = re.match(r"\s+(?:for|worth|valued at|in the amount of|of|with a total value of)\s+("+MONEY+r")(?![\w,.])",tail,re.I)
+    all_money = re.findall(MONEY,tail,re.I)
+    if amount and len(all_money)==1 and not re.search(r"^\s*(?:per\b|/|[-–—]|to\b|and\b)",tail[amount.end():],re.I):
+        add(names[label],amount.group(1))
+    if label=="Kundenauftrag":
+        duration=re.match(r"\s+(?:for a term of|with a term of)\s+(\d+\s+(?:years?|months?))\b",tail,re.I)
+        if not duration and amount and metrics:
+            duration=re.match(r"\s+(?:over|with a term of)\s+(\d+\s+(?:years?|months?))\b",tail[amount.end():],re.I)
+        if duration:
+            add("Vertragslaufzeit",duration.group(1))
+    return metrics
+
 def extract(html, exhibit=False):
     parser = Body()
     parser.feed(html)
@@ -70,7 +101,7 @@ def extract(html, exhibit=False):
             historical = bool(re.search(r"\b(?:as previously (?:disclosed|announced|reported)|previously (?:disclosed|announced|reported)|as disclosed in)\b",prior,re.I))
             status = "Bereits bekannt laut Bericht" if historical else "Neuheit ungeklärt"
             amounts = re.findall(r"(?:US\$|\$)\s?\d[\d,.]*(?:\s?(?:million|billion|thousand))?",excerpt,re.I)
-            results.append({"label":label,"summary":DESCRIPTIONS[label],"status":status,"excerpt":excerpt,"amounts":list(dict.fromkeys(amounts))})
+            results.append({"label":label,"summary":DESCRIPTIONS[label],"status":status,"excerpt":excerpt,"amounts":list(dict.fromkeys(amounts)),"metrics":metrics_for(label,m.group(),text[m.end():m.end()+180])})
             break
     return results
 
@@ -211,6 +242,18 @@ def self_test():
         assert hint["label"]==label and hint["summary"]==DESCRIPTIONS[label]
     assert extract(prefix+"Revenue may increase by 15%.")==[]
     assert extract(prefix+"The company did not terminate its supply agreement.")==[]
-    print("SEC text self-test: 28 checks passed")
+    assert metrics_for("Umsatzwachstum","Revenue increased by 15%","")==[{"name":"Wachstumsrate","value":"15%"}]
+    assert metrics_for("Gewinnwachstum","Net income grew 12 percent","")[0]["value"]=="12 percent"
+    assert metrics_for("Kundenauftrag","signed a supply contract"," worth $125 million over 3 years.")==[{"name":"Vertragswert","value":"$125 million"},{"name":"Vertragslaufzeit","value":"3 years"}]
+    assert metrics_for("Kundenauftrag",""," for up to $20 million.")==[]
+    assert metrics_for("Kundenauftrag",""," for $20 million and $5 million.")==[]
+    assert metrics_for("Kundenauftrag",""," . Revenue was $20 million.")==[]
+    assert metrics_for("Kundenauftrag",""," for $20 million per year.")==[]
+    assert metrics_for("Finanzierung",""," for USD 12.5 million. Other news.")[0]["value"]=="USD 12.5 million"
+    assert metrics_for("Vertrag – Art unklar",""," for $20 million.")==[]
+    assert metrics_for("Aktienrückkauf",""," of $50 million.")[0]["name"]=="Rückkaufvolumen"
+    assert metrics_for("Kapitalerhöhung",""," for $10 million.")[0]["name"]=="Platzierungsvolumen"
+    assert extract(prefix+"The company was awarded a supply contract worth $125 million over 3 years.")[0]["metrics"][0]["value"]=="$125 million"
+    print("SEC text self-test: 40 checks passed")
 if __name__=="__main__":
     self_test() if "--self-test" in sys.argv else main()
