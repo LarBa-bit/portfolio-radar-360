@@ -81,6 +81,7 @@ def insider_activity(items, today):
 
 def collect(news, insider, risk):
     signals = []
+    diagnostics = {key: {"total": 0, "unmatched": 0, "ambiguous": 0, "not_leading": 0, "matched": 0, "negative_filter": 0, "no_rule": 0, "signal_headlines": 0, "categories": {}, "issuers": set()} for key in ("news", "risk")}
     names = {}
     for item in insider.get("items", []):
         name = item.get("company", "").strip()
@@ -106,47 +107,63 @@ def collect(news, insider, risk):
         for alias in variants:
             aliases.setdefault(alias, set()).add(ticker)
 
-    def identity(title):
+    def identity(title, stats):
         normalized = title.casefold().strip()
         matches = [(alias, ids) for alias, ids in aliases.items()
                    if re.search(r"(?<!\w)" + re.escape(alias) + r"(?!\w)", normalized)]
         ids = set().union(*(ids for _, ids in matches))
         if len(ids) != 1:
+            stats["ambiguous" if ids else "unmatched"] += 1
             return None
         # Require the issuer to lead the headline, not merely be mentioned.
         leading = [alias for alias, _ in matches
                    if re.match(re.escape(alias) + r"(?!\w)", normalized)]
         if not leading:
+            stats["not_leading"] += 1
             return None
         ticker = next(iter(ids))
         name = display_names.get(ticker) or next(name for name, values in names.items() if ticker in values)
         return name, ticker
     for data, is_risk in [(news, False), (risk, True)]:
+        stats = diagnostics["risk" if is_risk else "news"]
         for item in data.get("items", []):
+            stats["total"] += 1
             title = item.get("title", "")
             source = item.get("source") or ""
             if source and title.endswith(" - " + source):
                 title = title[:-(len(source) + 3)]
-            match = identity(title)
+            match = identity(title, stats)
             if not match:
                 continue
             name, ticker = match
+            stats["matched"] += 1
+            stats["issuers"].add(ticker)
             url = item.get("url")
             event = re.sub(r"\W+", " ", title.casefold()).strip()
             base = dict(company_id=ticker, company=name, event_id=event,
                         url=url, title=title, source=item.get("source"),
                         date=item.get("date"))
             if is_risk:
+                stats["signal_headlines"] += 1
+                level = item.get("level") or "unknown"
+                stats["categories"][level] = stats["categories"].get(level, 0) + 1
                 signals.append(dict(base, category="risk", risk_level=item.get("level")))
             elif not re.search(r"\b(?:kein|keine|verliert|verloren|gerücht|möglich|könnte|storniert|lost|loses|cancelled|canceled|rumor|rumour|could|may|no|not|denies|verliere|ohne|potential|possible|expected|expects|erwartet|geplant|plant|droht|declines|falls|rückgang|sinkt|verfehlt|misses|slows|slowdown|cuts|senkt)\b", title, re.I):
-                for category, pattern in RULES:
-                    if re.search(pattern, title, re.I):
-                        signals.append(dict(base, category=category))
+                matched_rules = [category for category, pattern in RULES if re.search(pattern, title, re.I)]
+                stats["signal_headlines" if matched_rules else "no_rule"] += 1
+                for category in matched_rules:
+                    stats["categories"][category] = stats["categories"].get(category, 0) + 1
+                    signals.append(dict(base, category=category))
+            else:
+                stats["negative_filter"] += 1
     activity = insider_activity(insider.get("items", []), datetime.now(timezone.utc).date())
     rows = build(signals, activity)
     for row in rows:
         row["insider_activity"] = activity.get(row["company_id"])
+    for stats in diagnostics.values():
+        stats["unique_issuers"] = len(stats.pop("issuers"))
     return {"updated": datetime.now(timezone.utc).isoformat(),
+            "diagnostics": diagnostics,
             "coverage": "Limited SEC sample plus 12 public issuers; conservative headline attribution; unverified research hints",
             "errors": {key: data.get("errors", []) for key, data in
                        [("news", news), ("insider", insider), ("risk", risk)]},
@@ -158,3 +175,4 @@ if __name__ == "__main__":
     result = collect(*data)
     Path("opportunity.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     print(f"Opportunity research hints: {len(result['items'])}")
+    print("Opportunity diagnostics: " + json.dumps(result["diagnostics"], sort_keys=True))
