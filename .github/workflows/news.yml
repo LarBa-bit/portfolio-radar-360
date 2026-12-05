@@ -29,6 +29,24 @@ jobs:
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: python3 scripts/filings.py
+      - name: Test SEC item analysis
+        run: python3 scripts/sec_items.py --self-test
+      - name: Restore SEC item history
+        uses: actions/cache/restore@v5
+        with:
+          path: history/sec_items.json
+          key: sec-items-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            sec-items-v1-
+      - name: Classify SEC items
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: python3 scripts/sec_items.py
+      - name: Save SEC item history
+        uses: actions/cache/save@v5
+        with:
+          path: history/sec_items.json
+          key: sec-items-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Test news history
         run: python3 scripts/news_history.py --self-test
       - name: Restore news history
