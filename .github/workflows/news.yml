@@ -75,7 +75,8 @@ jobs:
           restore-keys: |
             news-history-v1-
       - name: Collect market news
-        run: python3 scripts/news.py
+        timeout-minutes: 8
+        run: python3 -u scripts/news.py
       - name: Merge news history
         run: python3 scripts/news_history.py
       - name: Save news history
