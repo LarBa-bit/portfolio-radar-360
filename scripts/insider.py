@@ -43,8 +43,30 @@ def feed_form(entry):
         return ''
     return next(iter(categories), title_type)
 
+stats = dict(found=0, loaded=0, fallback=0, failed=0, parsed_transactions=0)
+def alternative_index(href):
+    parsed = urllib.parse.urlparse(href)
+    match = re.fullmatch(r"/Archives/edgar/data/(\d+)/(\d{18})/(\d{10}-\d{2}-\d{6})-index\.htm", parsed.path)
+    if parsed.hostname != "www.sec.gov" or not match:
+        return None
+    cik, directory, accession = match.groups()
+    if directory != accession.replace("-", ""):
+        return None
+    filer = str(int(accession[:10]))
+    if filer == cik:
+        return None
+    return f"https://www.sec.gov/Archives/edgar/data/{filer}/{directory}/{accession}-index.htm"
+
 def load_ownership(href):
-    html = filing_get(href).decode("utf-8", "replace")
+    original = href
+    try:
+        html = filing_get(href).decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        alternative = alternative_index(href)
+        if e.code != 404 or not alternative:
+            raise
+        href = alternative
+        html = filing_get(href).decode("utf-8", "replace")
     # SEC filing detail header identifies the actual submission type.
     form = re.search(r"""class=["']formName["'][^>]*>\s*Form\s+([A-Z0-9/-]+)\s*(?:-|<)""", html, re.I)
     if form:
@@ -71,7 +93,9 @@ def load_ownership(href):
         try:
             doc = ET.fromstring(filing_get(url))
             if doc.tag == "ownershipDocument":
-                return doc
+                if href != original:
+                    stats["fallback"] += 1
+                return doc, href
             failures.append("Unexpected XML")
         except (ET.ParseError, TimeoutError, urllib.error.URLError, ValueError) as e:
             failures.append(f"{type(e).__name__}: {e}")
@@ -142,15 +166,18 @@ try:
             print(f"Skipping non-Form-4 feed entry ({form_type}): {href}")
             continue
         seen.add(href)
+        stats["found"] += 1
         try:
-            doc = load_ownership(href)
-            if doc is None:
+            loaded = load_ownership(href)
+            if loaded is None:
                 continue
+            doc, resolved_href = loaded
             if val(doc, "documentType").upper() not in ("4", "4/A"):
                 if val(doc, "documentType"):
                     print(f"Skipping non-Form-4 ownership document: {href}")
                     continue
                 raise ValueError("Missing ownership document type")
+            stats["loaded"] += 1
             owners = doc.findall("reportingOwner")
             for tx in doc.findall("nonDerivativeTable/nonDerivativeTransaction"):
                 kind = val(tx,"transactionCoding/transactionCode")
@@ -158,8 +185,10 @@ try:
                     continue
                 for number in targeted_links.get(href, ()):
                     targeted_counts[number] += 1
-                out["items"].append({"company":val(doc,"issuer/issuerName"),"ticker":val(doc,"issuer/issuerTradingSymbol"),"owner": "; ".join(val(o,"reportingOwnerId/rptOwnerName") for o in owners),"role":"; ".join(val(o,"reportingOwnerRelationship/officerTitle") or ("Director" if val(o,"reportingOwnerRelationship/isDirector") in ("1","true") else "Other reporting owner") for o in owners),"date":val(tx,"transactionDate/value"),"kind":kind,"shares":val(tx,"transactionAmounts/transactionShares/value"),"price":val(tx,"transactionAmounts/transactionPricePerShare/value"),"url":href})
+                out["items"].append({"company":val(doc,"issuer/issuerName"),"ticker":val(doc,"issuer/issuerTradingSymbol"),"owner": "; ".join(val(o,"reportingOwnerId/rptOwnerName") for o in owners),"role":"; ".join(val(o,"reportingOwnerRelationship/officerTitle") or ("Director" if val(o,"reportingOwnerRelationship/isDirector") in ("1","true") else "Other reporting owner") for o in owners),"date":val(tx,"transactionDate/value"),"kind":kind,"shares":val(tx,"transactionAmounts/transactionShares/value"),"price":val(tx,"transactionAmounts/transactionPricePerShare/value"),"url":resolved_href})
+                stats["parsed_transactions"] += 1
         except Exception as e:
+            stats["failed"] += 1
             detail = f"{type(e).__name__}: {e}"
             print(f"Filing unavailable: {href} | {detail}")
             out["errors"].append(f"Filing unavailable: {href} | {detail}")
@@ -183,6 +212,10 @@ for item in previous + out["items"]:
     key = (accession.group() if accession else item["url"], *[item.get(k) for k in ("company","owner","date","kind","shares","price")])
     merged[key] = item
 out["items"] = sorted(merged.values(), key=lambda x: x["date"], reverse=True)
+stats["previous_history"] = len(previous)
+stats["retained_transactions"] = len(out["items"])
+out["retrieval_stats"] = stats
+print("SEC retrieval statistics:", json.dumps(stats))
 out["coverage"] = "Rolling 30 calendar days of collected market and targeted SEC samples, not exhaustive"
 history.parent.mkdir(exist_ok=True)
 history.write_text(json.dumps(out,ensure_ascii=False),encoding="utf-8")
