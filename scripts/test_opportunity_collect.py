@@ -148,5 +148,42 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(row["score"],35)
         self.assertEqual(row["positive_reasons"][0]["breakdown"],{"base":15,"executive":5,"repeat":5,"cluster":10})
 
+    def test_expanded_positive_headlines(self):
+        cases = [
+            ("Siemens sichert sich einen Auftrag", 25),
+            ("Siemens secures a multi-year contract", 25),
+            ("Siemens erhält staatliche Fördermittel", 25),
+            ("Siemens receives a federal grant", 25),
+            ("Siemens steigert den Umsatz", 20),
+            ("Siemens reports record revenue", 20),
+            ("Siemens eröffnet ein neues Werk", 20),
+            ("Siemens opens a new factory", 20),
+            ("Siemens erhält ein Patent", 15),
+            ("Siemens unveils a new technology", 15),
+            ("Siemens schließt die Übernahme ab", 10),
+            ("Siemens acquires a majority stake", 10),
+            ("Siemens vereinbart eine Partnerschaft", 10),
+            ("Siemens forms a partnership", 10),
+        ]
+        for title, score in cases:
+            with self.subTest(title=title):
+                rows = collect(data(headline(title)), data(), data())["items"]
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["score"], score)
+
+    def test_expanded_negative_headlines(self):
+        for title in (
+            "Siemens erhält keinen Auftrag",
+            "Siemens erhält nicht das neue Produkt",
+            "Siemens reportedly secures a contract",
+            "Siemens considers a strategic partnership",
+            "Siemens plans new product launch",
+            "Siemens warns of slower revenue growth",
+            "Siemens verhandelt über Großauftrag",
+            "Siemens Gewinnwarnung trotz Umsatzwachstum",
+        ):
+            with self.subTest(title=title):
+                self.assertEqual(collect(data(headline(title)), data(), data())["items"], [])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
