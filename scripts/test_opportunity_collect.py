@@ -242,5 +242,31 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(len({row["title"] for row in samples["no_rule"]}), 20)
         self.assertEqual(result["diagnostics"]["news"]["no_rule"], 31)
 
+    def test_research_opportunities(self):
+        for title, score in (
+            ("Siemens selected for the UK national quantum computing program", 25),
+            ("Siemens selected to lead a UK Government quantum computing consortium", 25),
+            ("Siemens erhält einen Forschungsauftrag", 25),
+            ("Siemens für ein staatliches Forschungsprogramm ausgewählt", 25),
+            ("Siemens achieves a key technological milestone", 15),
+            ("Siemens vereinbart eine Forschungskooperation", 10),
+        ):
+            with self.subTest(title=title):
+                rows = collect(data(headline(title)), data(), data())["items"]
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["score"], score)
+
+    def test_research_rejections(self):
+        for title in (
+            "Siemens could be selected for a national quantum program",
+            "Siemens reportedly selected for a national quantum program",
+            "Siemens selected for a national quantum program but grant withdrawn",
+            "Siemens and ABB selected for a national quantum program",
+            "Analyst predicts Siemens achieves a technological milestone",
+            "Unknown Research Corp wins research contract",
+        ):
+            with self.subTest(title=title):
+                self.assertEqual(collect(data(headline(title)), data(), data())["items"], [])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
