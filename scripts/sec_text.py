@@ -1,0 +1,124 @@
+"""Conservative evidence extraction from primary 8-K documents; no scoring."""
+import json, os, re, sys, time
+from pathlib import Path
+from html.parser import HTMLParser
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+
+RULES = [
+ ("Vertrag / Auftrag", r"\b(?:entered into|was awarded|has been awarded|signed)\s+(?:a |an |the )?(?:new )?(?:contract|agreement|purchase order)\b"),
+ ("Prognoseanhebung", r"\b(?:raised|increased|is raising)\s+(?:its |our |the )?(?:full.year )?(?:revenue |earnings )?(?:guidance|outlook)\b"),
+ ("Prognosesenkung", r"\b(?:lowered|reduced|is lowering)\s+(?:its |our |the )?(?:full.year )?(?:revenue |earnings )?(?:guidance|outlook)\b"),
+ ("Liquiditätsrisiko", r"\bsubstantial doubt about (?:the |our )?(?:company.s |ability to )?.{0,80}continue as a going concern\b"),
+ ("Restrukturierungskosten", r"\b(?:restructuring|impairment) (?:charges|costs|expenses)\b"),
+]
+class Body(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts, self.hidden = [], 0
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script","style","ix:hidden","head"):
+            self.hidden += 1
+        if tag in ("p","div","br","tr"):
+            self.parts.append("\n")
+    def handle_endtag(self, tag):
+        if tag in ("script","style","ix:hidden","head"):
+            self.hidden = max(0,self.hidden-1)
+        if tag in ("p","div","tr"):
+            self.parts.append("\n")
+    def handle_data(self, data):
+        if not self.hidden:
+            self.parts.append(data)
+def extract(html):
+    parser = Body()
+    parser.feed(html)
+    text = " ".join(" ".join(parser.parts).split())
+    if len(text) < 100 or not re.search(r"\b(?:form\s+8-k|item\s+\d\.\d{2})\b", text, re.I):
+        raise ValueError("Primary report not recognized")
+    results = []
+    for label, pattern in RULES:
+        for m in re.finditer(pattern,text,re.I):
+            excerpt = text[max(0,m.start()-110):min(len(text),m.end()+180)]
+            if re.search(r"\b(?:may|might|could|would|if|not|never|no longer|expects? to|plans? to)\b",excerpt,re.I):
+                continue
+            amounts = re.findall(r"(?:US\$|\$)\s?\d[\d,.]*(?:\s?(?:million|billion|thousand))?",excerpt,re.I)
+            results.append({"label":label,"excerpt":excerpt,"amounts":list(dict.fromkeys(amounts))})
+            break
+    return results
+
+def primary_document(raw, form):
+    for doc in re.findall(r"<DOCUMENT>(.*?)</DOCUMENT>",raw,re.S|re.I):
+        kind = re.search(r"<TYPE>\s*([^\r\n<]+)",doc,re.I)
+        body = re.search(r"<TEXT>(.*?)</TEXT>",doc,re.S|re.I)
+        if kind and body and kind.group(1).strip().upper()==form:
+            return body.group(1)
+    raise ValueError("Primary document missing")
+
+def main():
+    path=Path("filings.json")
+    data=json.loads(path.read_text(encoding="utf-8"))
+    cache=Path("history/sec_text.json")
+    try:
+        previous=json.loads(cache.read_text(encoding="utf-8"))
+    except (OSError,ValueError):
+        previous={}
+    if not isinstance(previous,dict):
+        previous={}
+    targets=[x for x in data["items"] if x.get("events") and any(e["code"]!="9.01" for e in x["events"])]
+    saved,errors,attempts={},[],0
+    agent=os.environ.get("SEC_USER_AGENT","").strip()
+    for row in targets:
+        url=row["url"]
+        if isinstance(previous.get(url),dict):
+            saved[url]=previous[url]
+            row["text_analysis"]=saved[url]
+    for row in targets:
+        url=row["url"]
+        if url in saved or attempts>=20 or not agent:
+            continue
+        match=re.fullmatch(r"https://www\.sec\.gov/Archives/edgar/data/(\d+)/\d{18}/(\d{10}-\d{2}-\d{6})-index\.htm",url)
+        if not match:
+            continue
+        folder, accession=match.groups()
+        source=f"https://www.sec.gov/Archives/edgar/data/{folder}/{accession}.txt"
+        attempts+=1
+        try:
+            with urlopen(Request(source,headers={"User-Agent":agent}),timeout=15) as response:
+                payload=response.read(12000001)
+            if len(payload)>12000000:
+                raise ValueError("Submission exceeds limit")
+            hints=extract(primary_document(payload.decode("utf-8",errors="replace"),row["form"]))
+            saved[url]={"hints":hints,"source":source}
+            row["text_analysis"]=saved[url]
+        except HTTPError as exc:
+            errors.append(f"{row['cik']}: HTTP {exc.code}")
+            if exc.code in (403,429):
+                break
+        except Exception as exc:
+            errors.append(f"{row['cik']}: {type(exc).__name__}: {exc}")
+        finally:
+            time.sleep(.5)
+    data["text_coverage"]={"eligible":len(targets),"analyzed":len(saved),"with_hints":sum(bool(x["hints"]) for x in saved.values()),"requests":attempts,"errors":errors}
+    cache.parent.mkdir(exist_ok=True)
+    cache.write_text(json.dumps(saved,ensure_ascii=False),encoding="utf-8")
+    path.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+    print("SEC text analysis: "+json.dumps(data["text_coverage"]))
+
+def self_test():
+    prefix="Form 8-K. "+"Company report. "*10
+    assert extract(prefix+"The company entered into a contract for $20 million.")[0]["amounts"]==["$20 million"]
+    assert extract(prefix+"The company may have entered into a contract.")==[]
+    assert extract(prefix+"The company lowered its revenue guidance.")[0]["label"]=="Prognosesenkung"
+    assert extract(prefix+"The company raised its guidance.")[0]["label"]=="Prognoseanhebung"
+    assert extract(prefix+"<script>The company raised its guidance.</script>")==[]
+    assert primary_document("<DOCUMENT><TYPE>EX-99\n<TEXT>other</TEXT></DOCUMENT><DOCUMENT><TYPE>8-K\n<TEXT>main</TEXT></DOCUMENT>","8-K")=="main"
+    assert extract(prefix+"Ordinary report.")==[]
+    try:
+        extract("Access denied")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Invalid report accepted")
+    print("SEC text self-test: 8 checks passed")
+if __name__=="__main__":
+    self_test() if "--self-test" in sys.argv else main()
