@@ -1,5 +1,5 @@
 import unittest
-from opportunity_collect import collect
+from opportunity_collect import collect, purchase_value
 
 def data(*items, errors=None):
     return {"items": list(items), "errors": errors or []}
@@ -12,6 +12,23 @@ def headline(title, **extra):
     return dict(title=title, url="https://example.com/news", **extra)
 
 class AdapterTests(unittest.TestCase):
+    def test_purchase_value(self):
+        self.assertEqual(purchase_value(dict(insider(), shares="5000", price="12.50")), "62500.00")
+    def test_fractional_purchase(self):
+        self.assertEqual(purchase_value(dict(insider(), shares="2.5", price="0.12")), "0.300")
+    def test_invalid_purchase_value(self):
+        for value in (None, "", "NaN", "Infinity", "-1", "0", "abc", "1e999"):
+            with self.subTest(value=value):
+                self.assertIsNone(purchase_value(dict(insider(), shares="10", price=value)))
+                self.assertIsNone(purchase_value(dict(insider(), shares=value, price="10")))
+    def test_sale_value(self):
+        self.assertIsNone(purchase_value(dict(insider("S"), shares="10", price="20")))
+    def test_purchase_metadata(self):
+        row=collect(data(),data(dict(insider(), shares="100", price="25")),data())["items"][0]
+        evidence=row["positive_reasons"][0]["evidence"]
+        self.assertEqual(evidence["purchase_value"], "2500")
+        self.assertIsNone(evidence["currency"])
+        self.assertEqual(row["score"],30)
     def test_buy(self):
         self.assertEqual(collect(data(),data(insider()),data())["items"][0]["score"],30)
     def test_sale(self):
