@@ -6,6 +6,11 @@ from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
 RULES = [
+ ("Vertragsbeendigung", r"\b(?:terminated|cancelled|canceled)\s+(?:its |the |a |an )?(?:customer |supply |sales |material )?(?:agreement|contract|purchase order)\b"),
+ ("Umsatzwachstum", r"\b(?:net )?(?:revenue|revenues|sales) (?:increased|grew|rose) (?:by )?\d+(?:\.\d+)?\s*(?:%|percent)"),
+ ("Gewinnwachstum", r"\b(?:net income|net profit|earnings per share) (?:increased|grew|rose) (?:by )?\d+(?:\.\d+)?\s*(?:%|percent)"),
+ ("Aktienrückkauf", r"\b(?:approved|authorized|announced)\s+(?:a |an |the )?(?:new )?(?:share|stock) repurchase (?:program|authorization)\b"),
+ ("Kapitalerhöhung", r"\b(?:completed|closed)\s+(?:a |an |the )?(?:public |registered direct |private )?(?:offering|placement) of (?:its )?(?:common stock|ordinary shares)\b"),
  ("Fusion / Übernahme", r"\b(?:entered into|signed|executed)\s+(?:an? |the )?(?:agreement and plan of merger|merger agreement|acquisition agreement|stock purchase agreement)\b"),
  ("Finanzierung", r"\b(?:entered into|signed|executed)\s+(?:an? |the )?(?:new )?(?:credit agreement|loan agreement|financing agreement|credit facility)\b"),
  ("Kundenauftrag", r"\b(?:was awarded|has been awarded|received|secured|signed|entered into)\s+(?:an? |the )?(?:new )?(?:customer contract|supply contract|supply agreement|purchase order|sales contract)\b"),
@@ -15,6 +20,21 @@ RULES = [
  ("Liquiditätsrisiko", r"\bsubstantial doubt about (?:the |our )?(?:company.s |ability to )?.{0,80}continue as a going concern\b"),
  ("Restrukturierungskosten", r"\b(?:restructuring|impairment) (?:charges|costs|expenses)\b"),
 ]
+DESCRIPTIONS = {
+ "Vertragsbeendigung": "Der Text enthält einen Hinweis auf die Beendigung eines Vertrags.",
+ "Umsatzwachstum": "Der Text nennt einen prozentualen Umsatzanstieg.",
+ "Gewinnwachstum": "Der Text nennt einen prozentualen Anstieg einer Gewinnkennzahl.",
+ "Aktienrückkauf": "Der Text weist auf ein angekündigtes oder genehmigtes Rückkaufprogramm hin.",
+ "Kapitalerhöhung": "Der Text weist auf eine abgeschlossene Aktienplatzierung hin.",
+ "Fusion / Übernahme": "Der Text weist auf eine Fusions- oder Übernahmevereinbarung hin.",
+ "Finanzierung": "Der Text weist auf eine Finanzierungsvereinbarung hin.",
+ "Kundenauftrag": "Der Text weist auf einen Kunden- oder Liefervertrag hin.",
+ "Vertrag – Art unklar": "Eine Vereinbarung wurde erkannt; ihre Art ist nicht eindeutig.",
+ "Prognoseanhebung": "Der Text weist auf eine angehobene Prognose hin.",
+ "Prognosesenkung": "Der Text weist auf eine gesenkte Prognose hin.",
+ "Liquiditätsrisiko": "Der Text enthält Hinweise auf Zweifel an der Unternehmensfortführung.",
+ "Restrukturierungskosten": "Der Text erwähnt Restrukturierungs- oder Wertminderungskosten.",
+}
 class Body(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -50,7 +70,7 @@ def extract(html, exhibit=False):
             historical = bool(re.search(r"\b(?:as previously (?:disclosed|announced|reported)|previously (?:disclosed|announced|reported)|as disclosed in)\b",prior,re.I))
             status = "Bereits bekannt laut Bericht" if historical else "Neuheit ungeklärt"
             amounts = re.findall(r"(?:US\$|\$)\s?\d[\d,.]*(?:\s?(?:million|billion|thousand))?",excerpt,re.I)
-            results.append({"label":label,"status":status,"excerpt":excerpt,"amounts":list(dict.fromkeys(amounts))})
+            results.append({"label":label,"summary":DESCRIPTIONS[label],"status":status,"excerpt":excerpt,"amounts":list(dict.fromkeys(amounts))})
             break
     return results
 
@@ -103,15 +123,21 @@ def main():
         previous={}
     targets=[x for x in data["items"] if x.get("events") and any(e["code"]!="9.01" for e in x["events"])]
     saved,errors,attempts={},[],0
+    skipped_large={}
+    for row in targets:
+        url=row['url']
+        if isinstance(previous.get(url),dict) and previous[url].get('skipped_large') is True:
+            skipped_large[url]=previous[url]
+            row['text_skip']='Größenlimit überschritten – nicht analysiert'
     agent=os.environ.get("SEC_USER_AGENT","").strip()
     for row in targets:
         url=row["url"]
-        if isinstance(previous.get(url),dict):
+        if isinstance(previous.get(url),dict) and url not in skipped_large:
             saved[url]=previous[url]
             row["text_analysis"]=saved[url]
     for row in targets:
         url=row["url"]
-        if url in saved or attempts>=20 or not agent:
+        if url in saved or url in skipped_large or attempts>=20 or not agent:
             continue
         match=re.fullmatch(r"https://www\.sec\.gov/Archives/edgar/data/(\d+)/\d{18}/(\d{10}-\d{2}-\d{6})-index\.htm",url)
         if not match:
@@ -123,7 +149,9 @@ def main():
             with urlopen(Request(source,headers={"User-Agent":agent}),timeout=15) as response:
                 payload=response.read(12000001)
             if len(payload)>12000000:
-                raise ValueError("Submission exceeds limit")
+                skipped_large[url]={"skipped_large":True}
+                row["text_skip"]="Größenlimit überschritten – nicht analysiert"
+                continue
             saved[url]=analyze_submission(payload.decode("utf-8",errors="replace"),row["form"],source)
             row["text_analysis"]=saved[url]
         except HTTPError as exc:
@@ -134,9 +162,9 @@ def main():
             errors.append(f"{row['cik']}: {type(exc).__name__}: {exc}")
         finally:
             time.sleep(.5)
-    data["text_coverage"]={"eligible":len(targets),"analyzed":len(saved),"with_hints":sum(bool(x["hints"]) for x in saved.values()),"requests":attempts,"errors":errors,"exhibits":sum(x.get("exhibits",0) for x in saved.values()),"exhibits_skipped":sum(x.get("exhibits_skipped",0) for x in saved.values()),"with_exhibit_hints":sum(any(h.get("document","").startswith("EX-99") for h in x["hints"]) for x in saved.values())}
+    data["text_coverage"]={"eligible":len(targets),"skipped_large":len(skipped_large),"analyzed":len(saved),"with_hints":sum(bool(x["hints"]) for x in saved.values()),"requests":attempts,"errors":errors,"exhibits":sum(x.get("exhibits",0) for x in saved.values()),"exhibits_skipped":sum(x.get("exhibits_skipped",0) for x in saved.values()),"with_exhibit_hints":sum(any(h.get("document","").startswith("EX-99") for h in x["hints"]) for x in saved.values())}
     cache.parent.mkdir(exist_ok=True)
-    cache.write_text(json.dumps(saved,ensure_ascii=False),encoding="utf-8")
+    cache.write_text(json.dumps({**saved,**skipped_large},ensure_ascii=False),encoding="utf-8")
     path.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
     print("SEC text analysis: "+json.dumps(data["text_coverage"]))
 
@@ -172,6 +200,17 @@ def self_test():
     assert analyze_submission(main_doc+exhibit.replace("release.htm","release.pdf"),"8-K","source")["exhibits_skipped"] == 1
     assert analyze_submission(main_doc+exhibit+exhibit,"8-K","source")["exhibits"] == 1
     assert analyze_submission(main_doc,"8-K","source")["exhibits"] == 0
-    print("SEC text self-test: 21 checks passed")
+    for phrase,label in [
+        ("The company terminated its supply agreement.","Vertragsbeendigung"),
+        ("Revenue increased by 15%.","Umsatzwachstum"),
+        ("Net income grew 12 percent.","Gewinnwachstum"),
+        ("The board authorized a new share repurchase program.","Aktienrückkauf"),
+        ("The company completed a public offering of common stock.","Kapitalerhöhung"),
+    ]:
+        hint=extract(prefix+phrase)[0]
+        assert hint["label"]==label and hint["summary"]==DESCRIPTIONS[label]
+    assert extract(prefix+"Revenue may increase by 15%.")==[]
+    assert extract(prefix+"The company did not terminate its supply agreement.")==[]
+    print("SEC text self-test: 28 checks passed")
 if __name__=="__main__":
     self_test() if "--self-test" in sys.argv else main()
