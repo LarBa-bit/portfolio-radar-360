@@ -21,6 +21,8 @@ jobs:
         run: python3 scripts/test_opportunity.py
       - name: Test opportunity adapter
         run: python3 scripts/test_opportunity_collect.py
+      - name: Test Xetra directory
+        run: python3 scripts/test_xetra_directory.py
       - name: Collect market news
         run: python3 scripts/news.py
       - name: Collect risk research hints
@@ -42,8 +44,6 @@ jobs:
         with:
           path: history/insider.json
           key: insider-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Inspect Xetra reference data
-        run: python3 scripts/xetra_probe.py
       - name: Collect opportunity research hints
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
