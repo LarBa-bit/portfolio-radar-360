@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from datetime import datetime, timezone
 from opportunity import build
+from sec_shadow import apply as apply_sec_shadow
 from xetra_directory import load as load_xetra, merge as merge_xetra
 
 PUBLIC_ISSUERS = [
@@ -280,6 +281,8 @@ if __name__ == "__main__":
     result = collect(*data, rejected_samples=rejected_samples, directory=directory, directory_error=directory_error, xetra=xetra, xetra_error=xetra_error)
     print("Xetra directory: " + json.dumps(result["xetra_directory"], sort_keys=True))
     print("Issuer directory: " + json.dumps(result["directory"], sort_keys=True))
+    result["sec_shadow_coverage"] = apply_sec_shadow(result["items"], json.loads(Path("filings.json").read_text(encoding="utf-8")), directory, datetime.now(timezone.utc).date())
+    print("SEC shadow diagnostics: " + json.dumps(result["sec_shadow_coverage"]))
     Path("opportunity.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     print(f"Opportunity research hints: {len(result['items'])}")
     print("Opportunity diagnostics: " + json.dumps(result["diagnostics"], sort_keys=True))
