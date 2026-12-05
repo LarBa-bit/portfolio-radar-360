@@ -107,6 +107,10 @@ jobs:
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: python3 scripts/opportunity_collect.py
+      - name: Test event duplicates
+        run: python3 scripts/event_duplicates.py --self-test
+      - name: Find possible event duplicates
+        run: python3 scripts/event_duplicates.py
       - run: mkdir -p site && cp index.html news.json insider.json risk.json opportunity.json filings.json site/
       - uses: actions/upload-pages-artifact@v3
         with:
