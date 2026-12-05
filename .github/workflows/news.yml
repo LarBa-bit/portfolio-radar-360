@@ -13,11 +13,8 @@ concurrency:
 jobs:
   collect:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Test risk engine
         run: python3 scripts/risk.py --self-test
       - name: Test opportunity engine
@@ -29,7 +26,7 @@ jobs:
       - name: Collect risk research hints
         run: python3 scripts/risk.py
       - name: Restore insider history
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: history/insider.json
           key: insider-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -41,7 +38,7 @@ jobs:
           SEC_WATCHLIST: ${{ secrets.SEC_WATCHLIST }}
         run: python3 scripts/insider.py
       - name: Save insider history
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: history/insider.json
           key: insider-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -51,6 +48,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+  deploy:
+    needs: collect
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy
         id: deployment
         uses: actions/deploy-pages@v4
