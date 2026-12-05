@@ -11,18 +11,36 @@ RULES = [
     ("medium", "Ermittlungen", r"\b(?:ermittlungen gegen|behördliche ermittlungen|kartellverfahren)\b"),
     ("medium", "Auftragsverlust", r"\b(?:auftragsverlust|verliert (?:einen |den )?(?:großauftrag|auftrag)|auftragsstornierung)\b"),
     ("medium", "Produktionsstopp", r"\b(?:produktionsstopp|produktionsstillstand|production halt)\b"),
+    ("high", "Finanzkontrollen", r"\b(?:material weaknesses? in (?:its |internal |financial )*(?:controls?|protocols)|internal control failures?|wesentliche mängel (?:bei|in) (?:den |der )?(?:internen )?finanzkontrollen)\b"),
+    ("high", "Prognosesenkung", r"\b(?:senkt (?:die |seine )?(?:ergebnis|umsatz)prognose|senkung der ergebnisprognose|cuts? (?:its )?(?:earnings|revenue|profit) (?:forecast|guidance)|lowers? (?:its )?(?:earnings|profit) guidance)\b"),
+    ("medium", "Berichtsverzögerung", r"\b(?:verschiebt (?:den |seinen )?(?:quartalsbericht|geschäftsbericht)|delays? (?:its |the )?(?:10-q|10-k|quarterly report|annual report|sec filing)|(?:10-q|10-k|sec filing|quarterly report) (?:is )?delayed|filing delay)\b"),
+    ("medium", "Behördenverfahren", r"\b(?:regulatory investigation|sec investigation|antitrust investigation|regulator opens (?:an )?investigation|behörde leitet (?:ein )?verfahren ein)\b"),
+    ("medium", "Lieferprobleme", r"\b(?:lieferengpässe|lieferverzögerungen|produktionsprobleme|production delays?|supply disruptions?|shipment delays?)\b"),
+    ("medium", "Entwicklungsrückschlag", r"\b(?:produktentwicklung gescheitert|failed clinical trial|clinical trial fails|failed product launch|scheitert in (?:der )?klinischen studie)\b"),
+    ("medium", "Finanzierungsschwierigkeiten", r"\b(?:finanzierungsschwierigkeiten|finanzierung gescheitert|fails to secure financing|financing difficulties|liquidity shortfall|liquiditätsengpass)\b"),
+    ("medium", "Kundenverlust", r"\b(?:verliert (?:einen |den )?(?:wichtigen kunden|großkunden)|verlust (?:eines |des )?großkunden|loses (?:a |its )?(?:major|key) customer|loss of (?:a |its )?major customer)\b"),
     ("low", "Analystenabstufung", r"\b(?:herabstufung|abgestuft|downgrade)\b"),
     ("low", "Stellenabbau", r"\b(?:stellenabbau|jobabbau|entlassungswelle|layoffs)\b"),
     ("low", "Managementwechsel", r"\b(?:managementwechsel|chefwechsel|ceo tritt zurück|ceo resigns)\b"),
 ]
 NEGATION = re.compile(r"\b(?:keine? (?:insolvenz|gewinnwarnung)|insolvenz abgewendet|gewinnwarnung dementiert)\b", re.I)
 
+SPECULATIVE = re.compile(r"\b(?:could|might|may|reportedly|rumou?rs?|könnte|möglicherweise|gerüchte|angeblich)\b", re.I)
+LOCAL_NEGATION = re.compile(r"\b(?:no|not|without|kein(?:e|en|er)?|ohne)\s+(?:[\w-]+\s+){0,2}$", re.I)
+RESOLVED = re.compile(r"^\s+(?:resolved|averted|denied|dementiert|behoben|abgewendet)\b", re.I)
+RANK = {"high": 3, "medium": 2, "low": 1}
+
 def classify(title):
-    if NEGATION.search(title):
+    if SPECULATIVE.search(title):
         return []
-    return [{"level": level, "category": category}
-            for level, category, pattern in RULES
-            if re.search(pattern, title, re.I)]
+    hits = []
+    for level, category, pattern in RULES:
+        for match in re.finditer(pattern, title, re.I):
+            if NEGATION.search(match.group()) or LOCAL_NEGATION.search(title[:match.start()]) or RESOLVED.search(title[match.end():]):
+                continue
+            hits.append({"level": level, "category": category})
+            break
+    return sorted(hits, key=lambda hit: RANK[hit["level"]], reverse=True)
 
 def build(data):
     results = []
@@ -55,7 +73,28 @@ def self_test():
     assert classify("Ermittlungen gegen Firma")[0]["level"] == "medium"
     item = {"title": "Firma meldet Gewinnwarnung", "url": "https://example.com/news"}
     assert len(build({"items": [item, item]})["items"]) == 1
-    print("Risk self-test: 6 checks passed")
+    cases = [
+        ("Firma meldet material weaknesses in internal controls", "high"),
+        ("Firma senkt die Ergebnisprognose", "high"),
+        ("Firma verschiebt den Quartalsbericht", "medium"),
+        ("Firma delays its 10-Q", "medium"),
+        ("Firma faces regulatory investigation", "medium"),
+        ("Firma meldet Lieferengpässe", "medium"),
+        ("Firma reports failed clinical trial", "medium"),
+        ("Firma fails to secure financing", "medium"),
+        ("Firma loses a major customer", "medium"),
+        ("Firma meldet keine Lieferengpässe", None),
+        ("Firma reports no material weaknesses in internal controls", None),
+        ("Firma could delay its 10-Q", None),
+        ("Firma Aktie fällt um 8 Prozent", None),
+        ("Firma meldet Stellenabbau und material weaknesses in internal controls", "high"),
+        ("Firma meldet keine Gewinnwarnung, aber Produktionsstopp", "medium"),
+        ("Firma meldet Lieferengpässe behoben", None),
+    ]
+    for title, expected in cases:
+        hits = classify(title)
+        assert (hits[0]["level"] if hits else None) == expected, (title, hits)
+    print("Risk self-test: 22 checks passed")
 
 if __name__ == "__main__":
     import sys
