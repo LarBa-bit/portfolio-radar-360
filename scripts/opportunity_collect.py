@@ -30,6 +30,25 @@ RULES = [
     ("innovation", r"\b(?:produktneuheit|neues produkt|new product|product launch|launches new|stellt neues produkt vor|(?:erhält|sichert sich) (?:ein )?patent|(?:granted|receives|secures) (?:a )?patent|stellt (?:eine )?neue technologie vor|unveils (?:a )?new technology)\b"),
     ("partnership", r"\b(?:strategische partnerschaft|kooperation|strategic partnership|strategic alliance|(?:schließt|vereinbart) (?:eine )?partnerschaft|(?:forms|signs|enters into) (?:a )?partnership|schließt (?:die )?übernahme ab|completes (?:its |the |an )?acquisition|erwirbt (?:eine )?(?:mehrheitsbeteiligung|minderheitsbeteiligung)|acquires (?:a )?(?:majority|minority) stake)\b"),
 ]
+# Explicit recipient structures only; do not treat arbitrary mentions as subjects.
+RECIPIENT_RULES = [
+    ("major_order", r"(?:millionenauftrag|großauftrag|grossauftrag|auftrag|(?:staatliche )?fördermittel) für {issuer}(?: bewilligt| erteilt)?"),
+    ("major_order", r"(?:us-regierung|bundesregierung|regierung) vergibt (?:einen )?(?:großauftrag|millionenauftrag|auftrag) an {issuer}"),
+    ("major_order", r"(?:major contract|large order|(?:government |federal )?grant) (?:awarded to|for) {issuer}"),
+    ("innovation", r"(?:neues )?patent für {issuer} erteilt"),
+    ("innovation", r"(?:new )?patent granted to {issuer}"),
+    ("growth", r"(?:rekordumsatz|rekordgewinn) bei {issuer}"),
+    ("growth", r"record (?:revenue|profit) at {issuer}"),
+]
+
+def recipient_categories(title, matches):
+    result = set()
+    for alias, _ in matches:
+        for category, pattern in RECIPIENT_RULES:
+            if re.fullmatch(pattern.format(issuer=re.escape(alias)), title):
+                result.add(category)
+    return sorted(result)
+
 def purchase_value(item):
     """Reported shares times price, in the reported currency, not assumed USD."""
     if item.get("kind") != "P":
@@ -102,7 +121,7 @@ def load_sec_directory():
 
 def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), xetra_error=None):
     signals = []
-    diagnostics = {key: {"total": 0, "unmatched": 0, "ambiguous": 0, "not_leading": 0, "matched": 0, "negative_filter": 0, "no_rule": 0, "signal_headlines": 0, "categories": {}, "issuers": set()} for key in ("news", "risk")}
+    diagnostics = {key: {"total": 0, "unmatched": 0, "ambiguous": 0, "not_leading": 0, "recipient_matched": 0, "matched": 0, "negative_filter": 0, "no_rule": 0, "signal_headlines": 0, "categories": {}, "issuers": set()} for key in ("news", "risk")}
     names = {}
     for item in insider.get("items", []):
         name = item.get("company", "").strip()
@@ -161,7 +180,7 @@ def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), x
         if first:
             alias_index.setdefault(first.group(), []).append(alias)
 
-    def identity(title, stats):
+    def identity(title, stats, is_risk):
         normalized = title.casefold().strip()
         candidates = {alias for word in set(re.findall(r"\w+", normalized)) for alias in alias_index.get(word, [])}
         matches = [(alias, aliases[alias]) for alias in candidates
@@ -173,12 +192,16 @@ def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), x
         # Require the issuer to lead the headline, not merely be mentioned.
         leading = [alias for alias, _ in matches
                    if re.match(re.escape(alias) + r"(?!\w)", normalized)]
+        recipient = []
         if not leading:
-            stats["not_leading"] += 1
-            return None
+            recipient = [] if is_risk else recipient_categories(normalized, matches)
+            if not recipient:
+                stats["not_leading"] += 1
+                return None
+            stats["recipient_matched"] += 1
         ticker = next(iter(ids))
         name = display_names.get(ticker) or next(name for name, values in names.items() if ticker in values)
-        return name, ticker
+        return name, ticker, recipient
     for data, is_risk in [(news, False), (risk, True)]:
         stats = diagnostics["risk" if is_risk else "news"]
         for item in data.get("items", []):
@@ -187,10 +210,10 @@ def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), x
             source = item.get("source") or ""
             if source and title.endswith(" - " + source):
                 title = title[:-(len(source) + 3)]
-            match = identity(title, stats)
+            match = identity(title, stats, is_risk)
             if not match:
                 continue
-            name, ticker = match
+            name, ticker, recipient = match
             stats["matched"] += 1
             stats["issuers"].add(ticker)
             url = item.get("url")
@@ -204,7 +227,7 @@ def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), x
                 stats["categories"][level] = stats["categories"].get(level, 0) + 1
                 signals.append(dict(base, category="risk", risk_level=item.get("level")))
             elif not re.search(r"\b(?:kein|keine|verliert|verloren|gerücht|möglich|könnte|storniert|lost|loses|cancelled|canceled|rumor|rumour|could|may|no|not|denies|verliere|ohne|potential|possible|expected|expects|erwartet|geplant|plant|droht|declines|falls|rückgang|sinkt|verfehlt|misses|slows|slowdown|cuts|senkt|keinen|keinem|keiner|keines|nicht|angeblich|unbestätigt|spekulation|spekulationen|prüft|erwägt|verhandelt|verhandlungen|talks|considering|considers|plans|planning|seeks|seeking|bids|bid|reportedly|allegedly|unconfirmed|might|would|if|failed|fails|failure|delayed|delay|verschoben|scheitert|gescheitert|verzögert|enttäuscht|warns|warning|gewinnwarnung|profit warning|slower|schwächer|weniger|lower|despite|trotz)\b", title, re.I):
-                matched_rules = [category for category, pattern in RULES if re.search(pattern, title, re.I)]
+                matched_rules = recipient or [category for category, pattern in RULES if re.search(pattern, title, re.I)]
                 stats["signal_headlines" if matched_rules else "no_rule"] += 1
                 for category in matched_rules:
                     stats["categories"][category] = stats["categories"].get(category, 0) + 1
