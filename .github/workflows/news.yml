@@ -103,14 +103,16 @@ jobs:
         with:
           path: history/insider.json
           key: insider-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Collect opportunity research hints
-        env:
-          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-        run: python3 scripts/opportunity_collect.py
       - name: Test event duplicates
         run: python3 scripts/event_duplicates.py --self-test
       - name: Find possible event duplicates
         run: python3 scripts/event_duplicates.py
+      - name: Test SEC shadow score
+        run: python3 scripts/sec_shadow.py
+      - name: Collect opportunity research hints
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: python3 scripts/opportunity_collect.py
       - run: mkdir -p site && cp index.html news.json insider.json risk.json opportunity.json filings.json site/
       - uses: actions/upload-pages-artifact@v3
         with:
