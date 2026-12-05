@@ -273,7 +273,7 @@ def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), x
 
 if __name__ == "__main__":
     data = [json.loads(Path(p).read_text(encoding="utf-8"))
-            for p in ("news.json", "insider.json", "risk.json")]
+            for p in ("history/news.json" if Path("history/news.json").exists() else "news.json", "insider.json", "risk.json")]
     directory, directory_error = load_sec_directory()
     xetra, xetra_error = load_xetra()
     rejected_samples = {}
