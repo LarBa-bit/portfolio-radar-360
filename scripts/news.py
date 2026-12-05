@@ -24,6 +24,19 @@ feeds += [(q, "en", "AU") for q in [
     "ASX companies contract awards", "ASX stocks revenue growth",
     "ASX critical minerals technology stocks", "ASX companies strategic partnerships"
 ]]
+# Public research universe, independent of private portfolios and watchlists.
+company_feeds = [
+    ("Siemens", "de", "DE"), ("SAP", "de", "DE"),
+    ("ASML", "en", "GB"), ("ABB", "en", "GB"),
+    ("Schneider Electric", "en", "GB"), ("Vestas", "en", "GB"),
+    ("NVIDIA", "en", "US"), ("Broadcom", "en", "US"),
+    ("Palo Alto Networks", "en", "US"), ("Rocket Lab", "en", "US"),
+    ("WiseTech Global", "en", "AU"), ("Lynas Rare Earths", "en", "AU"),
+]
+targeted = {(f'"{name}" ' + ("Unternehmen Aktien" if lang == "de" else "company stock"), lang, region)
+            for name, lang, region in company_feeds}
+feeds += sorted(targeted)
+target_stats = {"queries": 0, "successful": 0, "failed": 0, "new_items": 0}
 items = {}
 errors = []
 stats = {}
@@ -31,6 +44,9 @@ for query, language, region in feeds:
     key = region + ":" + language
     stat = stats.setdefault(key, {"queries": 0, "successful": 0, "failed": 0, "new_items": 0})
     stat["queries"] += 1
+    is_targeted = (query, language, region) in targeted
+    if is_targeted:
+        target_stats["queries"] += 1
     before = len(items)
     try:
         url = "https://news.google.com/rss/search?" + urlencode({"q": query+" when:2d","hl":language,"gl":region,"ceid":key})
@@ -65,12 +81,18 @@ for query, language, region in feeds:
             items.setdefault(link, {"title":title,"url":link,"source":item.findtext("source",""),"date":date,"language":language,"region":region})
         stat["successful"] += 1
         stat["new_items"] += len(items) - before
+        if is_targeted:
+            target_stats["successful"] += 1
+            target_stats["new_items"] += len(items) - before
     except Exception as exc:
         stat["failed"] += 1
+        if is_targeted:
+            target_stats["failed"] += 1
         errors.append(key + " " + query + ": " + type(exc).__name__ + (f" HTTP {exc.code}" if isinstance(exc, HTTPError) else ""))
         print("RSS failed: " + errors[-1])
 print("RSS coverage: " + json.dumps(stats))
+print("RSS targeted companies: " + json.dumps(target_stats))
 print(f"RSS unique URLs: {len(items)}")
 if len(errors)==len(feeds):
     raise SystemExit("All RSS requests failed; retaining previous data")
-Path("news.json").write_text(json.dumps({"updated":datetime.now(timezone.utc).isoformat(),"errors":errors,"coverage_stats":stats,"items":sorted(items.values(),key=lambda x:x["date"],reverse=True)},ensure_ascii=False),encoding="utf-8")
+Path("news.json").write_text(json.dumps({"updated":datetime.now(timezone.utc).isoformat(),"errors":errors,"coverage_stats":stats,"targeted_stats":target_stats,"items":sorted(items.values(),key=lambda x:x["date"],reverse=True)},ensure_ascii=False),encoding="utf-8")
