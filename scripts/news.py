@@ -7,11 +7,33 @@ from pathlib import Path
 from urllib.parse import urlencode
 queries = ["Börse Unternehmensnachrichten Aktien", "Aktien Halbleiter Industrie Luftfahrt Verteidigung", "Aktien Robotik Energie Cybersicherheit", "ETF Gold Finanzmärkte"]
 queries += [f"{sector} Aktien Börse" for sector in ["Rüstung", "Drohnen", "Luftfahrt", "Raumfahrt", "Halbleiter", "Maschinenbau", "Lebensmittel", "Robotik", "Goldpreis", "Schwellenländer", "Europa ETF", "Nasdaq", "Industrieautomation", "Elektronik", "Verteidigung USA", "Australien Aktien"]]
+feeds = [(q, "de", "DE") for q in queries]
+feeds += [(q, "en", "US") for q in [
+    "public company major contract award", "listed company new orders backlog",
+    "stocks revenue growth earnings beat", "public company raises guidance",
+    "listed company strategic partnership", "public company product launch innovation",
+    "semiconductor stocks contracts", "robotics automation stocks",
+    "aerospace defense drone stocks", "cybersecurity stocks contracts",
+    "energy technology stocks", "critical minerals rare earth stocks"
+]]
+feeds += [(q, "en", "GB") for q in [
+    "UK European listed companies contract awards", "European stocks earnings growth",
+    "European aerospace defense technology stocks", "UK listed companies strategic partnerships"
+]]
+feeds += [(q, "en", "AU") for q in [
+    "ASX companies contract awards", "ASX stocks revenue growth",
+    "ASX critical minerals technology stocks", "ASX companies strategic partnerships"
+]]
 items = {}
 errors = []
-for query in queries:
+stats = {}
+for query, language, region in feeds:
+    key = region + ":" + language
+    stat = stats.setdefault(key, {"queries": 0, "successful": 0, "failed": 0, "new_items": 0})
+    stat["queries"] += 1
+    before = len(items)
     try:
-        url = "https://news.google.com/rss/search?" + urlencode({"q": query+" when:2d","hl":"de","gl":"DE","ceid":"DE:de"})
+        url = "https://news.google.com/rss/search?" + urlencode({"q": query+" when:2d","hl":language,"gl":region,"ceid":key})
         req = urllib.request.Request(url, headers={"User-Agent":"PortfolioRadarRSS/1.0"})
         for attempt in range(3):
             try:
@@ -40,10 +62,15 @@ for query in queries:
             if not title or not link.startswith("https://"): continue
             try: date = parsedate_to_datetime(item.findtext("pubDate","")).isoformat()
             except Exception: continue
-            items[link] = {"title":title,"url":link,"source":item.findtext("source",""),"date":date}
+            items.setdefault(link, {"title":title,"url":link,"source":item.findtext("source",""),"date":date,"language":language,"region":region})
+        stat["successful"] += 1
+        stat["new_items"] += len(items) - before
     except Exception as exc:
-        errors.append(query + ": " + type(exc).__name__ + (f" HTTP {exc.code}" if isinstance(exc, HTTPError) else ""))
+        stat["failed"] += 1
+        errors.append(key + " " + query + ": " + type(exc).__name__ + (f" HTTP {exc.code}" if isinstance(exc, HTTPError) else ""))
         print("RSS failed: " + errors[-1])
-if len(errors)==len(queries):
+print("RSS coverage: " + json.dumps(stats))
+print(f"RSS unique URLs: {len(items)}")
+if len(errors)==len(feeds):
     raise SystemExit("All RSS requests failed; retaining previous data")
-Path("news.json").write_text(json.dumps({"updated":datetime.now(timezone.utc).isoformat(),"errors":errors,"items":sorted(items.values(),key=lambda x:x["date"],reverse=True)},ensure_ascii=False),encoding="utf-8")
+Path("news.json").write_text(json.dumps({"updated":datetime.now(timezone.utc).isoformat(),"errors":errors,"coverage_stats":stats,"items":sorted(items.values(),key=lambda x:x["date"],reverse=True)},ensure_ascii=False),encoding="utf-8")
