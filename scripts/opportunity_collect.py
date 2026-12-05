@@ -30,6 +30,14 @@ RULES = [
     ("innovation", r"\b(?:produktneuheit|neues produkt|new product|product launch|launches new|stellt neues produkt vor|(?:erhält|sichert sich) (?:ein )?patent|(?:granted|receives|secures) (?:a )?patent|stellt (?:eine )?neue technologie vor|unveils (?:a )?new technology)\b"),
     ("partnership", r"\b(?:strategische partnerschaft|kooperation|strategic partnership|strategic alliance|(?:schließt|vereinbart) (?:eine )?partnerschaft|(?:forms|signs|enters into) (?:a )?partnership|schließt (?:die )?übernahme ab|completes (?:its |the |an )?acquisition|erwirbt (?:eine )?(?:mehrheitsbeteiligung|minderheitsbeteiligung)|acquires (?:a )?(?:majority|minority) stake)\b"),
 ]
+# Explicit completed research milestones; existing negative and identity filters apply.
+RESEARCH_RULES = [
+    ("major_order", r"\b(?:selected for (?:the |a )?(?:[\w’'-]+ ){0,5}(?:government|national|federal|public) (?:[\w’'-]+ ){0,5}(?:program(?:me)?|research initiative)|selected to lead (?:a |the )?(?:[\w’'-]+ ){0,8}(?:government|national|federal) (?:[\w’'-]+ ){0,5}consortium|(?:awarded|wins|secures) (?:a )?(?:research contract|research grant)|(?:für|fur) (?:ein |das )?(?:staatliches|nationales) (?:forschungsprogramm|förderprogramm) ausgewählt|erhält (?:einen )?forschungsauftrag)\b"),
+    ("innovation", r"\b(?:achieves (?:a )?(?:major |key )?technological milestone|successfully demonstrates (?:a )?new technology|erreicht (?:einen )?technologischen meilenstein|demonstriert erfolgreich (?:eine )?neue technologie)\b"),
+    ("partnership", r"\b(?:signs (?:a )?research collaboration agreement|enters into (?:a )?research partnership|vereinbart (?:eine )?forschungskooperation|schließt (?:eine )?forschungskooperation ab)\b"),
+]
+RULES.extend(RESEARCH_RULES)
+
 # Explicit recipient structures only; do not treat arbitrary mentions as subjects.
 RECIPIENT_RULES = [
     ("major_order", r"(?:millionenauftrag|großauftrag|grossauftrag|auftrag|(?:staatliche )?(?:fördermittel|förderung)) für {issuer}(?: bewilligt| erteilt)?"),
@@ -237,7 +245,7 @@ def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), x
                 level = item.get("level") or "unknown"
                 stats["categories"][level] = stats["categories"].get(level, 0) + 1
                 signals.append(dict(base, category="risk", risk_level=item.get("level")))
-            elif not re.search(r"\b(?:kein|keine|verliert|verloren|gerücht|möglich|könnte|storniert|lost|loses|cancelled|canceled|rumor|rumour|could|may|no|not|denies|verliere|ohne|potential|possible|expected|expects|erwartet|geplant|plant|droht|declines|falls|rückgang|sinkt|verfehlt|misses|slows|slowdown|cuts|senkt|keinen|keinem|keiner|keines|nicht|angeblich|unbestätigt|spekulation|spekulationen|prüft|erwägt|verhandelt|verhandlungen|talks|considering|considers|plans|planning|seeks|seeking|bids|bid|reportedly|allegedly|unconfirmed|might|would|if|failed|fails|failure|delayed|delay|verschoben|scheitert|gescheitert|verzögert|enttäuscht|warns|warning|gewinnwarnung|profit warning|slower|schwächer|weniger|lower|despite|trotz)\b", title, re.I):
+            elif not re.search(r"\b(?:kein|keine|verliert|verloren|gerücht|möglich|könnte|storniert|lost|loses|cancelled|canceled|rumor|rumour|could|may|no|not|denies|verliere|ohne|potential|possible|expected|expects|erwartet|geplant|plant|droht|declines|falls|rückgang|sinkt|verfehlt|misses|slows|slowdown|cuts|senkt|keinen|keinem|keiner|keines|nicht|angeblich|unbestätigt|spekulation|spekulationen|prüft|erwägt|verhandelt|verhandlungen|talks|considering|considers|plans|planning|seeks|seeking|bids|bid|reportedly|allegedly|unconfirmed|might|would|if|failed|fails|failure|delayed|delay|verschoben|scheitert|gescheitert|verzögert|enttäuscht|warns|warning|gewinnwarnung|profit warning|slower|schwächer|weniger|lower|despite|trotz|prediction|predicts|forecast|forecasts|analyst|analysts|analysten|kursziel|rejected|abgelehnt|withdrawn|widerrufen|unverified)\b", title, re.I):
                 matched_rules = recipient or [category for category, pattern in RULES if re.search(pattern, title, re.I)]
                 stats["signal_headlines" if matched_rules else "no_rule"] += 1
                 if not matched_rules:
