@@ -222,5 +222,25 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(result["diagnostics"]["risk"]["not_leading"], 1)
         self.assertEqual(result["diagnostics"]["risk"]["recipient_matched"], 0)
 
+    def test_rejected_samples_categories(self):
+        samples = {}
+        news = data(headline("Siemens heute im Fokus"), headline("Blick auf Siemens"),
+                    headline("Siemens expects major contract"), headline("Siemens wins major contract"))
+        result = collect(news, data(), data(headline("Blick auf Siemens", level="low")), rejected_samples=samples)
+        self.assertEqual(set(samples), {"no_rule", "not_leading", "negative_filter"})
+        self.assertEqual(samples["no_rule"][0]["title"], "Siemens heute im Fokus")
+        self.assertEqual(len(samples["not_leading"]), 1)
+        self.assertEqual(result["items"], collect(news, data(), data(headline("Blick auf Siemens", level="low")))["items"])
+        self.assertNotIn("rejected_samples", result)
+
+    def test_rejected_samples_limit_and_duplicates(self):
+        samples = {}
+        h = headline("Siemens im Fokus 0")
+        news = data(h, h, *(headline(f"Siemens im Fokus {i}") for i in range(1, 30)))
+        result = collect(news, data(), data(), rejected_samples=samples)
+        self.assertEqual(len(samples["no_rule"]), 20)
+        self.assertEqual(len({row["title"] for row in samples["no_rule"]}), 20)
+        self.assertEqual(result["diagnostics"]["news"]["no_rule"], 31)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
