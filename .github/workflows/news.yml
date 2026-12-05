@@ -42,6 +42,8 @@ jobs:
         with:
           path: history/insider.json
           key: insider-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Inspect Xetra reference data
+        run: python3 scripts/xetra_probe.py
       - name: Collect opportunity research hints
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
