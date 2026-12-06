@@ -19,11 +19,18 @@ def source_hint(title):
 def valid_name(name):
     return not re.search(r"\b(?:und|and|oder|or|analyst(?:en|s)?|branche|sector|industry|markt|market)\b",name,re.I)
 
+
+REPORT_DIRECT = re.compile(r"^(?P<subject>"+NAME+r")\s+(?:delays\s+(?:its\s+)?10-q(?:\s+(?:report|filing))?|verschiebt\s+(?:den\s+|seinen\s+)?quartalsbericht|acknowledges\s+[\"“]?material weaknesses in its internal control(?: over financial reporting)?|meldet\s+schwächen\s+in\s+(?:den\s+)?finanzkontrollen)\b",re.I)
+# Only detach an explicitly separate explanatory question after a complete assertion.
+FOLLOWUP = re.compile(r"[.:]\s+(?:what went wrong|what else (?:do|don't) investors know|was ist passiert|was bedeutet das)\?\s*(?: - [^?]+)?$",re.I)
+QUALIFIER = re.compile(r"\b(?:expected|expects|fears|rumou?rs?|reportedly|erwartet|befürchtet|gerüchte|soll|would|will|if|falls)\b",re.I)
+
 def classify_relationship(title):
     result={"relationship":"unclear","subject":None,"actor":None,"reason":"no_explicit_relationship"}
     if not isinstance(title,str):
         return dict(result,reason="invalid_title")
-    if UNCERTAIN.search(title):
+    core=FOLLOWUP.sub('',title)
+    if UNCERTAIN.search(core) or QUALIFIER.search(core):
         return dict(result,reason="uncertainty_or_negation")
     m=INDIRECT.match(title) or EXTRA_INDIRECT.match(title)
     if m:
@@ -31,7 +38,7 @@ def classify_relationship(title):
         if subject.casefold()!=actor.casefold() and valid_name(subject) and valid_name(actor):
             return dict(relationship="indirect",subject=subject,actor=actor,reason="explicit_third_party_event")
         return dict(result,reason="ambiguous_third_party_names")
-    m=DIRECT.match(title) or EXTRA_DIRECT.match(title)
+    m=DIRECT.match(title) or EXTRA_DIRECT.match(title) or REPORT_DIRECT.match(core)
     if m:
         subject=m.group("subject").strip()
         if valid_name(subject):
