@@ -167,7 +167,7 @@ jobs:
         run: python3 scripts/opportunity_collect.py
       - name: Prepare public short radar placeholder
         run: |
-          echo '{"schema_version":1,"status":"awaiting_approved_sources","companies":[],"series":[]}' > short_public.json
+          echo '{"schema_version":1,"status":"awaiting_approved_sources","companies":[],"series":[],"priorities":[]}' > short_public.json
       - run: mkdir -p site && cp index.html news.json insider.json risk.json opportunity.json filings.json eu_filings.json short_public.json site/
       - uses: actions/upload-pages-artifact@v3
         with:
