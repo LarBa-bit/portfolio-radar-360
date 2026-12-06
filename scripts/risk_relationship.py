@@ -21,19 +21,22 @@ def valid_name(name):
 
 def classify_relationship(title):
     result={"relationship":"unclear","subject":None,"actor":None,"reason":"no_explicit_relationship"}
-    if not isinstance(title,str) or UNCERTAIN.search(title):
-        return result
+    if not isinstance(title,str):
+        return dict(result,reason="invalid_title")
+    if UNCERTAIN.search(title):
+        return dict(result,reason="uncertainty_or_negation")
     m=INDIRECT.match(title) or EXTRA_INDIRECT.match(title)
     if m:
         subject,actor=(m.group(k).strip() for k in ("subject","actor"))
         if subject.casefold()!=actor.casefold() and valid_name(subject) and valid_name(actor):
             return dict(relationship="indirect",subject=subject,actor=actor,reason="explicit_third_party_event")
-        return result
+        return dict(result,reason="ambiguous_third_party_names")
     m=DIRECT.match(title) or EXTRA_DIRECT.match(title)
     if m:
         subject=m.group("subject").strip()
         if valid_name(subject):
             return dict(relationship="direct",subject=subject,actor=subject,reason="explicit_event_subject")
+        return dict(result,reason="ambiguous_subject")
     if SECTOR.match(title):
         return dict(relationship="sector",subject=None,actor=None,reason="explicit_sector_scope")
     return result
@@ -47,3 +50,8 @@ if __name__=="__main__":
     result=annotate(json.loads(Path("risk.json").read_text(encoding="utf-8")))
     Path("risk_relationship_shadow.json").write_text(json.dumps(result,ensure_ascii=False),encoding="utf-8")
     print("Risk relationship shadow: "+json.dumps(result["counts"]))
+    print("Risk relationship reasons: "+json.dumps(dict(Counter(x["reason"] for x in result["items"]))))
+    for row in result["items"][:100]:
+        fields={k:row.get(k) for k in ("title","categories","relationship","subject","actor","source_hint","reason")}
+        print("Risk relationship review: "+json.dumps(fields,ensure_ascii=True))
+    print("Risk relationship review coverage: "+str(min(100,len(result["items"])))+"/"+str(len(result["items"])))
