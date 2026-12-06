@@ -479,6 +479,21 @@ async function loadShortWatchCount(target){
   target.title='Nur exakte ISIN-Treffer mit öffentlichen Positionen';
  }catch{target.textContent='—';target.title='Daten nicht verfügbar'}
 }
+const shortPriorityLabels={insufficient_data:'Unzureichende Daten',observe:'Beobachten',elevated:'Erhöhter Prüfbedarf',high:'Hoher Prüfbedarf'};
+function shortPriorityCard(p){
+ const el=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n};
+ const level=p&&Object.hasOwn(shortPriorityLabels,p.level)?p.level:'insufficient_data';
+ const colors={insufficient_data:'#8996a8',observe:'#c5ad52',elevated:'#e2a345',high:'#e47743'};
+ const widths={insufficient_data:0,observe:25,elevated:50,high:75};
+ const root=el('div');root.style.margin='10px 0';
+ const label=el('strong',shortPriorityLabels[level]);label.style.color=colors[level];
+ const track=el('div');track.style.cssText='height:7px;background:#35445a;border-radius:8px;margin:6px 0';
+ const bar=el('div');bar.style.cssText='height:100%;border-radius:8px';bar.style.width=widths[level]+'%';bar.style.background=colors[level];track.append(bar);
+ const details=el('details');details.append(el('summary','Bewertungsgründe'));
+ for(const reason of Array.isArray(p?.reasons)?p.reasons:['Keine geprüfte Bewertung verfügbar'])details.append(el('p',String(reason)));
+ for(const h of Array.isArray(p?.qualifying_holders)?p.qualifying_holders:[])details.append(el('p',String(h.holder)+' · '+String(h.delta_pp)+' PP · '+String(h.baseline_date)+' bis '+String(h.position_date)));
+ root.append(label,track,details,el('small','Experimentelle Recherchepriorität, kein Handelssignal.'));return root;
+}
 async function loadShort(target){
  const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
  const root=el('div','Short Selling Radar wird geladen …');target.append(root);
@@ -486,6 +501,7 @@ async function loadShort(target){
   const res=await fetch('short_public.json',{cache:'no-store'});if(!res.ok)throw Error('HTTP');
   const data=await res.json();if(data.schema_version!==1||!Array.isArray(data.companies))throw Error('schema');
   const rows=data.status==='awaiting_approved_sources'?[]:data.companies;
+  const priorityFor=x=>{const matches=(Array.isArray(data.priorities)?data.priorities:[]).filter(p=>p.source===x.source&&p.isin===x.isin);return matches.length===1&&Object.hasOwn(shortPriorityLabels,matches[0].level)?matches[0]:null};
   const fmt=(v,suffix=' %')=>v==null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:4})+suffix;
   root.replaceChildren();
   if(data.status==='awaiting_approved_sources')root.append(el('p','Noch keine freigegebene Datenquelle angeschlossen. Es werden keine Leerverkaufsdaten abgerufen.','watch'));
@@ -515,17 +531,22 @@ async function loadShort(target){
    demo.append(warning,el('h3','Fiktive Muster AG'),el('p','Testfälle: A unbekannt an vier Tagen, B widersprüchlich an fünf Tagen; Summe jeweils unterbrochen. A sinkt am Ende, B steigt.','muted'),shortChart({total,holders:[{holder:'Testfonds A',points:a},{holder:'Testfonds B',points:b},{holder:'Testfonds ohne bekannte Werte',points:a.map(p=>({date:p.date,value:null}))}]}));
   };
   root.append(demoButton,demo);
+  const priorityDemo=el('details');priorityDemo.append(el('summary','Recherchepriorität testen (fiktiv)'));
+  priorityDemo.append(el('p','TESTMODUS – keine echten Bewertungen und keine Auswirkung auf Kennzahlen.','watch'));
+  for(const [level,reason] of [['high','Zwei Testfonds mit qualifizierendem Positionsaufbau'],['elevated','Ein Testfonds mit qualifizierendem Positionsaufbau'],['observe','Keine qualifizierende Erhöhung'],['insufficient_data','Keine auswertbaren Positionen']])priorityDemo.append(shortPriorityCard({level,reasons:[reason]}));
+  root.append(priorityDemo);
   const controls=el('div',undefined,'tools');const q=el('input');q.placeholder='Unternehmen oder ISIN suchen';q.setAttribute('aria-label',q.placeholder);q.style.flex='1 1 260px';controls.append(q);
   function select(label,opts){const s=el('select');s.setAttribute('aria-label',label);for(const [v,t] of opts){const o=el('option',t);o.value=v;s.append(o)}controls.append(s);return s}
   const source=select('Datenquelle',[['','Alle Datenquellen'],...[...new Set(rows.map(x=>x.source))].sort().map(x=>[x,x])]);
   const change=select('Veränderung',[['','Alle Veränderungen'],['increased','Erhöht'],['decreased','Reduziert'],['stale_holders','Ältere Meldungen'],['excluded_conflicts','Konflikte']]);
   const sort=select('Sortierung',[['sum','Positionssumme absteigend'],['name','Unternehmen A–Z']]);
+  const priority=select('Recherchepriorität',[['','Alle Rechercheprioritäten'],...Object.entries(shortPriorityLabels)]);
   const watch=select('Watchlist-Abgleich',[['','Alle Unternehmen'],['isin','Nur meine Watchlist (ISIN)'],['name','Mögliche Namenstreffer']]);
   root.append(el('p','Privater Abgleich im Browser: exakte ISIN oder vollständige Namensgleichheit als ungeprüfter Hinweis. Keine Übertragung der Watchlist.','muted'));
   const count=el('p',undefined,'muted');count.setAttribute('role','status');const list=el('div'),more=el('button','Weitere Unternehmen');let limit=50;root.append(controls,count,list,more);
   function render(){
    const term=q.value.trim().toLowerCase();
-   const selected=rows.filter(x=>[x.company,x.isin].some(v=>String(v||'').toLowerCase().includes(term))&&(!source.value||x.source===source.value)&&(!change.value||Number(x[change.value])>0)&&(!watch.value||(watch.value==='isin'?shortWatchMatch(x)==='ISIN':shortWatchMatch(x)==='Namensgleichheit – Identität prüfen')));
+   const selected=rows.filter(x=>[x.company,x.isin].some(v=>String(v||'').toLowerCase().includes(term))&&(!source.value||x.source===source.value)&&(!change.value||Number(x[change.value])>0)&&(!priority.value||(priorityFor(x)?.level||'insufficient_data')===priority.value)&&(!watch.value||(watch.value==='isin'?shortWatchMatch(x)==='ISIN':shortWatchMatch(x)==='Namensgleichheit – Identität prüfen')));
    selected.sort((a,b)=>sort.value==='name'?a.company.localeCompare(b.company,'de'):(Number(b.reported_sum_percent??-1)-Number(a.reported_sum_percent??-1)));
    count.textContent=Math.min(limit,selected.length)+' von '+selected.length+' Anbieter-Unternehmensgruppen';list.replaceChildren();
    if(!selected.length)list.append(el('p',rows.length?'Keine Treffer für diesen Filter.':'Noch keine Leerverkaufspositionen verfügbar.','muted'));
@@ -533,6 +554,7 @@ async function loadShort(target){
     const a=el('article',undefined,'opportunity-card'),head=el('div',undefined,'opportunity-header');
     head.append(el('strong',x.company),el('strong',fmt(x.reported_sum_percent)));a.append(head,el('small',x.isin+' · '+x.source+' · '+x.public_holders+' öffentliche Positionsinhaber'));
     const match=shortWatchMatch(x);if(match)a.append(el('p','Watchlist: '+match,match==='ISIN'?'muted':'watch'));
+    a.append(shortPriorityCard(priorityFor(x)));
     a.append(el('div',x.increased+' erhöht · '+x.decreased+' reduziert'));
     if(x.stale_holders||x.excluded_conflicts||x.sum_exceeds_100)a.append(el('p',x.stale_holders+' ältere Meldungen · '+x.excluded_conflicts+' ausgeschlossene Konflikte'+(x.sum_exceeds_100?' · Summe unplausibel':''),'watch'));
     const d=el('details');d.append(el('summary','Positionsdetails und Zeitvergleiche'));
@@ -548,7 +570,7 @@ async function loadShort(target){
    }
    more.hidden=limit>=selected.length;
   }
-  q.oninput=source.onchange=change.onchange=sort.onchange=watch.onchange=()=>{limit=50;render()};more.onclick=()=>{limit+=50;render()};render();
+  q.oninput=source.onchange=change.onchange=sort.onchange=watch.onchange=priority.onchange=()=>{limit=50;render()};more.onclick=()=>{limit+=50;render()};render();
  }catch(e){root.textContent='Short Selling Radar derzeit nicht verfügbar.'}
 }
 
