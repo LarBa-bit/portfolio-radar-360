@@ -1,6 +1,7 @@
 """Offline extraction of publisher-declared article dates; no network access."""
 import json
-from datetime import datetime, timezone, timedelta
+import re
+from datetime import date, datetime, timezone, timedelta
 from html.parser import HTMLParser
 
 ARTICLE_TYPES={"Article","NewsArticle","BlogPosting","ReportageNewsArticle","AnalysisNewsArticle"}
@@ -48,6 +49,11 @@ def extract(html,now):
         for value in values:
             try:
                 if not isinstance(value,str): raise ValueError()
+                if re.fullmatch(r"\d{4}-\d{2}-\d{2}",value):
+                    day=date.fromisoformat(value)
+                    if day>now.date(): raise ValueError()
+                    dates.add(day.isoformat())
+                    continue
                 dt=datetime.fromisoformat(value.replace("Z","+00:00"))
                 if dt.utcoffset() is None or dt>now+timedelta(minutes=5): raise ValueError()
                 dates.add(dt.astimezone(timezone.utc).isoformat())
@@ -56,7 +62,7 @@ def extract(html,now):
         return next(iter(dates),None), "found" if dates else "missing"
     pub,pstatus=resolve(parser.values["published"])
     mod,mstatus=resolve(parser.values["modified"])
-    if pub and mod and mod<pub:
+    if pub and mod and (mod[:10]<pub[:10] or (len(pub)>10 and len(mod)>10 and mod<pub)):
         pub=mod=None
         pstatus=mstatus="conflicting_metadata"
     return {"status":pstatus,"published_at":pub,"modified_at":mod,"modified_status":mstatus}
