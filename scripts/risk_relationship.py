@@ -53,6 +53,54 @@ def annotate(data):
     counts=Counter(x["relationship"] for x in items)
     return {"status":"experimental_headline_subject_only","counts":dict(counts),"items":items}
 
+def identity_index(directory, xetra, curated):
+    index={}
+    def add(name,key):
+        if isinstance(name,str) and name.strip():
+            index.setdefault(name.casefold().strip(),set()).add(key)
+    for name,key,aliases in curated:
+        for alias in (name,*aliases): add(alias,key)
+    for row in directory:
+        name=row.get("title")
+        ticker=row.get("ticker")
+        if isinstance(name,str) and isinstance(ticker,str) and ticker.strip():
+            add(name,ticker.strip().upper())
+    for row in xetra:
+        if row.get("isin"): add(row.get("name"),"ISIN:"+row["isin"])
+    return index
+
+def verify_relationship(row,index):
+    out=dict(row)
+    if row["relationship"] not in ("direct","indirect"):
+        return dict(out,identity_status="not_applicable")
+    ids=[]
+    for field in ("subject","actor"):
+        name=row.get(field)
+        matches=index.get(name.casefold().strip(),set()) if isinstance(name,str) else set()
+        if len(matches)!=1:
+            return dict(out,identity_status="ambiguous" if matches else "unmatched",
+                        relationship="unclear",reason="identity_not_unique",
+                        extracted_subject=row.get("subject"),extracted_actor=row.get("actor"),
+                        subject=None,actor=None)
+        ids.append(next(iter(matches)))
+    if row["relationship"]=="indirect" and ids[0]==ids[1]:
+        return dict(out,identity_status="ambiguous",relationship="unclear",reason="same_issuer",
+                    subject=None,actor=None)
+    return dict(out,identity_status="directory_match",subject_id=ids[0],actor_id=ids[1])
+
+def review_with_directory(data,directory,xetra,curated):
+    result=annotate(data)
+    index=identity_index(directory,xetra,curated)
+    result["items"]=[verify_relationship(row,index) for row in result["items"]]
+    result["counts"]=dict(Counter(row["relationship"] for row in result["items"]))
+    result["status"]="experimental_directory_match"
+    print("Risk identity coverage: "+json.dumps(dict(Counter(row["identity_status"] for row in result["items"]))))
+    print("Risk identity relationships: "+json.dumps(result["counts"]))
+    for row in result["items"][:100]:
+        print("Risk identity review: "+json.dumps({k:row.get(k) for k in ("title","relationship","identity_status","subject_id","actor_id","extracted_subject","reason")},ensure_ascii=True))
+    Path("risk_identity_shadow.json").write_text(json.dumps(result,ensure_ascii=False),encoding="utf-8")
+    return result
+
 if __name__=="__main__":
     result=annotate(json.loads(Path("risk.json").read_text(encoding="utf-8")))
     Path("risk_relationship_shadow.json").write_text(json.dumps(result,ensure_ascii=False),encoding="utf-8")
