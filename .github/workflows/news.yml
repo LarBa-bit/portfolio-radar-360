@@ -165,6 +165,10 @@ jobs:
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: python3 scripts/opportunity_collect.py
+      - name: Test combined short research priority
+        run: python3 scripts/test_short_combined.py
+      - name: Prepare internal combined short priority
+        run: python3 scripts/short_combined.py
       - name: Prepare public short radar placeholder
         run: |
           echo '{"schema_version":1,"status":"awaiting_approved_sources","companies":[],"series":[],"priorities":[]}' > short_public.json
