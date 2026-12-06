@@ -10,27 +10,36 @@ INDIRECT = re.compile(r"^(?P<subject>"+NAME+r"):\s*(?:drastische\s+)?(?:gewinnwa
 SECTOR = re.compile(r"^(?:branchenweit|sektorweit|industry-wide|sector-wide)\s*[:–-]?\s*(?:gewinnwarnungen|lieferengpässe|produktionsstopps|profit warnings|supply disruptions)\b",re.I)
 UNCERTAIN = re.compile(r"\b(?:keine?|nicht|no|not|could|might|may|könnte|angeblich|möglicherweise|dementiert|denied|abgewendet|averted)\b|\?",re.I)
 
+
+EXTRA_DIRECT = re.compile(r"^(?P<subject>"+NAME+r")\s+(?:meldet\s+(?:eine?\s+)?(?:bilanzprobleme|lieferengpässe|produktionsstopp|finanzierungsschwierigkeiten|auftragsverlust)|beantragt\s+insolvenz|senkt\s+(?:die |seine )?(?:ergebnis|umsatz|gewinn)prognose|verliert\s+(?:einen |den )?(?:großauftrag|auftrag)|reports\s+(?:accounting fraud|production delays|financing difficulties|supply disruptions)|files\s+for\s+bankruptcy|cuts\s+(?:its )?(?:earnings|revenue|profit)\s+(?:forecast|guidance)|faces\s+(?:regulatory investigation|sec investigation)|loses\s+(?:a |its )?(?:major|key)\s+customer)\b",re.I)
+EXTRA_INDIRECT = re.compile(r"^(?P<subject>"+NAME+r"):\s*(?:insolvenz|produktionsstopp|auftragsverlust|prognosesenkung|lieferengpässe|bankruptcy|production halt)\s+(?:von|from|bei|at)\s+(?P<actor>"+NAME+r")\s+(?:belastet|trifft|weighs on|hits)\b",re.I)
+ANALYST = re.compile(r"\b(?:aktienanalyse|analyst(?:en|s)?|kursziel|price target|broker rating|downgrade)\b",re.I)
+def source_hint(title):
+    return "analyst_context" if isinstance(title,str) and ANALYST.search(title) else "unverified_headline"
+def valid_name(name):
+    return not re.search(r"\b(?:und|and|oder|or|analyst(?:en|s)?|branche|sector|industry|markt|market)\b",name,re.I)
+
 def classify_relationship(title):
     result={"relationship":"unclear","subject":None,"actor":None,"reason":"no_explicit_relationship"}
     if not isinstance(title,str) or UNCERTAIN.search(title):
         return result
-    m=INDIRECT.match(title)
+    m=INDIRECT.match(title) or EXTRA_INDIRECT.match(title)
     if m:
         subject,actor=(m.group(k).strip() for k in ("subject","actor"))
-        if subject.casefold()!=actor.casefold():
-            return dict(relationship="indirect",subject=subject,actor=actor,reason="explicit_third_party_warning")
+        if subject.casefold()!=actor.casefold() and valid_name(subject) and valid_name(actor):
+            return dict(relationship="indirect",subject=subject,actor=actor,reason="explicit_third_party_event")
         return result
-    m=DIRECT.match(title)
+    m=DIRECT.match(title) or EXTRA_DIRECT.match(title)
     if m:
         subject=m.group("subject").strip()
-        if not re.search(r"\b(?:und|and|oder|or|analyst|analysten)\b",subject,re.I):
-            return dict(relationship="direct",subject=subject,actor=subject,reason="explicit_warning_subject")
+        if valid_name(subject):
+            return dict(relationship="direct",subject=subject,actor=subject,reason="explicit_event_subject")
     if SECTOR.match(title):
         return dict(relationship="sector",subject=None,actor=None,reason="explicit_sector_scope")
     return result
 
 def annotate(data):
-    items=[dict(row,**classify_relationship(row.get("title"))) for row in data["items"]]
+    items=[dict(row,**classify_relationship(row.get("title")),source_hint=source_hint(row.get("title"))) for row in data["items"]]
     counts=Counter(x["relationship"] for x in items)
     return {"status":"experimental_headline_subject_only","counts":dict(counts),"items":items}
 
