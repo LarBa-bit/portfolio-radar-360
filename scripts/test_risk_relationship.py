@@ -49,4 +49,24 @@ class Tests(unittest.TestCase):
             with self.subTest(title=title): self.assertEqual(classify(title)["relationship"],"unclear")
     def test_third_party_not_direct(self):
         self.assertEqual(classify("Major Tech Stocks Tumble Amid Acme Filing Delay")["relationship"],"unclear")
+    def test_identity_exact(self):
+        from risk_relationship import identity_index, verify_relationship
+        index=identity_index([{"title":"Acme Inc","ticker":"ACME"}],[],[("Acme","ACME",("acme",))])
+        self.assertEqual(verify_relationship(classify("Acme delays 10-Q"),index)["subject_id"],"ACME")
+    def test_identity_overcapture(self):
+        from risk_relationship import verify_relationship
+        row=verify_relationship(classify("Acme shares slide after it delays 10-Q"),{"acme":{"ACME"}})
+        self.assertEqual(row["relationship"],"unclear")
+        self.assertEqual(row["identity_status"],"unmatched")
+    def test_identity_collision(self):
+        from risk_relationship import verify_relationship
+        self.assertEqual(verify_relationship(classify("Acme delays 10-Q"),{"acme":{"A","B"}})["identity_status"],"ambiguous")
+    def test_identity_indirect(self):
+        from risk_relationship import verify_relationship
+        row=classify("Firma: Insolvenz von Partner belastet die Aktie")
+        self.assertEqual(verify_relationship(row,{"firma":{"A"},"partner":{"B"}})["actor_id"],"B")
+        self.assertEqual(verify_relationship(row,{"firma":{"A"}})["relationship"],"unclear")
+    def test_identity_empty(self):
+        from risk_relationship import verify_relationship
+        self.assertEqual(verify_relationship(classify("Acme delays 10-Q"),{})["relationship"],"unclear")
 if __name__=="__main__": unittest.main(verbosity=2)
