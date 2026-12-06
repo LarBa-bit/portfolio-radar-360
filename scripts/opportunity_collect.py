@@ -286,6 +286,10 @@ if __name__ == "__main__":
     print("Issuer directory: " + json.dumps(result["directory"], sort_keys=True))
     result["sec_shadow_coverage"] = apply_sec_shadow(result["items"], json.loads(Path("filings.json").read_text(encoding="utf-8")), directory, datetime.now(timezone.utc).date())
     freshness = result.pop("freshness_shadow")
+    by_company = {row["company_id"]: row for row in freshness["items"]}
+    for row in result["items"]:
+        row["freshness_shadow"] = by_company.get(row["company_id"])
+    result["freshness_shadow_coverage"] = {k:v for k,v in freshness.items() if k!="items"}
     Path("freshness_shadow.json").write_text(json.dumps(freshness, ensure_ascii=False), encoding="utf-8")
     print("Freshness shadow diagnostics: " + json.dumps({k:v for k,v in freshness.items() if k!="items"}))
     print("SEC shadow diagnostics: " + json.dumps(result["sec_shadow_coverage"]))
