@@ -90,7 +90,7 @@ for index, (query, language, region) in enumerate(feeds, 1):
             if not title or not link.startswith("https://"): continue
             try: date = parsedate_to_datetime(item.findtext("pubDate","")).isoformat()
             except Exception: continue
-            items.setdefault(link, {"title":title,"url":link,"source":item.findtext("source",""),"date":date,"language":language,"region":region})
+            items.setdefault(link, {"title":title,"url":link,"source":item.findtext("source",""),"date":date,"language":language,"region":region,"observed_at":datetime.now(timezone.utc).isoformat()})
         stat["successful"] += 1
         stat["new_items"] += len(items) - before
         if is_targeted:
@@ -123,7 +123,7 @@ if errors:
             try:
                 date = datetime.fromisoformat(row["date"])
                 if now-timedelta(days=2) <= date <= now and row["url"].startswith("https://"):
-                    items.setdefault(row["url"], row)
+                    items.setdefault(row["url"], {k:v for k,v in row.items() if k != "observed_at"})
             except (ValueError, TypeError, KeyError):
                 continue
     except (OSError, ValueError, TypeError, KeyError):
