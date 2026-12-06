@@ -37,4 +37,16 @@ class Tests(unittest.TestCase):
                 r=classify(title)
                 self.assertEqual(r["relationship"],"unclear")
                 self.assertEqual(r["reason"],reason)
+    def test_reporting_direct(self):
+        for title in ['Acme delays 10-Q report','Acme verschiebt Quartalsbericht: Aktie fällt','Acme acknowledges "material weaknesses in its internal control over financial reporting"','Acme meldet Schwächen in den Finanzkontrollen']:
+            with self.subTest(title=title):
+                r=classify(title)
+                self.assertEqual((r["relationship"],r["subject"]),("direct","Acme"))
+    def test_separate_question(self):
+        self.assertEqual(classify("Acme delays 10-Q report. What else don't investors know? - Example")["relationship"],"direct")
+    def test_reporting_uncertain(self):
+        for title in ["Acme delays 10-Q report?","Acme could delay 10-Q report","Acme delays 10-Q report if needed","Acme shares fall as analysts report expected filing delay","Acme delays 10-Q report, reportedly"]:
+            with self.subTest(title=title): self.assertEqual(classify(title)["relationship"],"unclear")
+    def test_third_party_not_direct(self):
+        self.assertEqual(classify("Major Tech Stocks Tumble Amid Acme Filing Delay")["relationship"],"unclear")
 if __name__=="__main__": unittest.main(verbosity=2)
