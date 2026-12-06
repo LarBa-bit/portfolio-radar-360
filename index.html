@@ -426,6 +426,37 @@ async function loadEU(target){
 }
 
 
+
+function shortChart(group){
+ const el=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n};
+ const root=el('div');root.style.width='100%';
+ const controls=el('div');controls.className='tools';
+ const period=el('select'),holder=el('select');
+ period.setAttribute('aria-label','Diagrammzeitraum');holder.setAttribute('aria-label','Positionsinhaber');
+ for(const n of [7,30,90]){const o=el('option',n+' Tage');o.value=String(n);period.append(o)}period.value='30';
+ const sets=[{holder:'Summe aller erfassten Inhaber (nur vollständig bekannte Werte)',points:group.total},...(group.holders||[])];
+ sets.forEach((s,i)=>{const o=el('option',s.holder);o.value=String(i);holder.append(o)});
+ controls.append(period,holder);const plot=el('div'),note=el('p');note.className='muted';note.setAttribute('role','status');
+ root.append(controls,plot,note);
+ function render(){
+  plot.replaceChildren();const points=(sets[Number(holder.value)]?.points||[]).slice(-Number(period.value)-1);
+  const valid=p=>p&&p.value!==null&&p.value!==undefined&&p.value!==''&&Number.isFinite(Number(p.value))&&Number(p.value)>=0&&Number(p.value)<=100;
+  const values=points.filter(valid).map(p=>Number(p.value));
+  if(!values.length){note.textContent='Keine vollständig bekannten Werte in diesem Zeitraum.';return}
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
+  svg.setAttribute('viewBox','0 0 640 220');svg.setAttribute('width','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label','Historische zuletzt gemeldete Positionen in Prozent; Unterbrechungen bedeuten unbekannte Werte');
+  const node=(tag,attrs,txt)=>{const n=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(txt!==undefined)n.textContent=txt;svg.append(n);return n};
+  const max=Math.max(1,Math.ceil(Math.max(...values))),X=i=>52+i*570/Math.max(1,points.length-1),Y=v=>185-v/max*165;
+  for(let i=0;i<=4;i++){const v=max*i/4;node('line',{x1:52,x2:622,y1:Y(v),y2:Y(v),stroke:'#35445a'});node('text',{x:45,y:Y(v)+4,'text-anchor':'end',fill:'#a7b6c8','font-size':11},v.toLocaleString('de-DE',{maximumFractionDigits:2})+' %')}
+  let path='',prev=false;
+  points.forEach((p,i)=>{if(!valid(p)){prev=false;return}const x=X(i),y=Y(Number(p.value));path+=prev?' H'+x+' V'+y:' M'+x+' '+y;prev=true;const c=node('circle',{cx:x,cy:y,r:2,fill:'#55d9a1'});const t=document.createElementNS(ns,'title');t.textContent=p.date+': '+p.value+' %'+(p.report_date?' · Meldung '+p.report_date:'');c.append(t)});
+  node('path',{d:path,fill:'none',stroke:'#55d9a1','stroke-width':2,'pointer-events':'none'});
+  node('text',{x:52,y:207,fill:'#a7b6c8','font-size':11},points[0].date);node('text',{x:622,y:207,'text-anchor':'end',fill:'#a7b6c8','font-size':11},points[points.length-1].date);
+  plot.append(svg);const last=points[points.length-1];note.textContent='Letzter bekannter Meldestand, keine täglichen Messungen. '+(points.length-values.length)+' unbekannte Tageswerte. Letzter dargestellter Tag: '+(valid(last)?Number(last.value).toLocaleString('de-DE')+' %':'unbekannt')+(last.report_date?' · Meldung vom '+last.report_date:'');
+ }
+ period.onchange=holder.onchange=render;render();return root;
+}
+
 async function loadShort(target){
  const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
  const root=el('div','Short Selling Radar wird geladen …');target.append(root);
@@ -461,6 +492,8 @@ async function loadShort(target){
     a.append(el('div',x.increased+' erhöht · '+x.decreased+' reduziert'));
     if(x.stale_holders||x.excluded_conflicts||x.sum_exceeds_100)a.append(el('p',x.stale_holders+' ältere Meldungen · '+x.excluded_conflicts+' ausgeschlossene Konflikte'+(x.sum_exceeds_100?' · Summe unplausibel':''),'watch'));
     const d=el('details');d.append(el('summary','Positionsdetails und Zeitvergleiche'));
+    const group=(data.series||[]).find(g=>g.source===x.source&&g.isin===x.isin);
+    if(group)d.append(shortChart(group));else d.append(el('p','Noch keine historischen Diagrammdaten verfügbar.','muted'));
     for(const p of x.positions||[]){
      const b=el('div');b.append(el('strong',p.holder+' · '+fmt(p.percent)),el('p','Meldedatum: '+p.position_date+' · 7 Tage: '+fmt(p.delta_7d_pp,' PP')+' · 30 Tage: '+fmt(p.delta_30d_pp,' PP'),'muted'));
      b.append(el('small','Vergleichsdaten: '+(p.baseline_7d_date||'—')+' / '+(p.baseline_30d_date||'—')));
