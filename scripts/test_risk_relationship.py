@@ -17,4 +17,18 @@ class Tests(unittest.TestCase):
         r=annotate(data)
         self.assertEqual(r["items"][0]["level"],"high")
         self.assertNotIn("relationship",data["items"][0])
+    def test_expanded_direct(self):
+        for title in ["Firma beantragt Insolvenz","Firma meldet Bilanzprobleme","Firma senkt die Umsatzprognose","Firma verliert einen Großauftrag","Firma meldet Produktionsstopp","Firma meldet Finanzierungsschwierigkeiten","Acme faces regulatory investigation","Acme files for bankruptcy"]:
+            with self.subTest(title=title): self.assertEqual(classify(title)["relationship"],"direct")
+    def test_expanded_indirect(self):
+        for title in ["Firma: Insolvenz von Partner belastet die Aktie","Firma: Produktionsstopp bei Zulieferer trifft die Aktie"]:
+            with self.subTest(title=title): self.assertEqual(classify(title)["relationship"],"indirect")
+    def test_analyst_context(self):
+        r=annotate({"items":[{"title":"Firma: Gewinnwarnung - Kursziel sinkt - Aktienanalyse"}]})["items"][0]
+        self.assertEqual(r["source_hint"],"analyst_context")
+        self.assertEqual(r["relationship"],"unclear")
+    def test_uncertain_expanded(self):
+        self.assertEqual(classify("Firma könnte Insolvenz beantragen")["relationship"],"unclear")
+    def test_multiple_expanded(self):
+        self.assertEqual(classify("Firma und Partner meldet Produktionsstopp")["relationship"],"unclear")
 if __name__=="__main__": unittest.main(verbosity=2)
