@@ -474,6 +474,25 @@ async function loadShort(target){
    const m=el('div',undefined,'metric');m.append(el('b',String(value)),el('span',label));metrics.append(m);
   }
   root.append(metrics);
+  const demoButton=el('button','Diagramm-Testmodus öffnen');demoButton.type='button';
+  const demo=el('div');demo.hidden=true;
+  demoButton.setAttribute('aria-expanded','false');
+  demoButton.onclick=()=>{
+   demo.hidden=!demo.hidden;demoButton.setAttribute('aria-expanded',String(!demo.hidden));
+   demoButton.textContent=demo.hidden?'Diagramm-Testmodus öffnen':'Diagramm-Testmodus schließen';
+   demo.replaceChildren();if(demo.hidden)return;
+   const warning=el('p','TESTMODUS – ausschließlich fiktive Daten. Keine Auswirkung auf Kennzahlen, Watchlist oder Risikoanalyse.','watch');
+   const a=[],b=[],total=[];
+   for(let i=0;i<=90;i++){
+    const date=new Date(Date.UTC(2026,11,6-90+i)).toISOString().slice(0,10);
+    const av=i>=78&&i<=81?null:i<30?'0.80':i<60?'1.20':i<85?'1.60':'1.40';
+    const bv=i<15||i>=65&&i<=69?null:i<45?'0.60':i<75?'0.90':'1.10';
+    a.push({date,value:av});b.push({date,value:bv});
+    total.push({date,value:av===null||bv===null?null:(Number(av)+Number(bv)).toFixed(2)});
+   }
+   demo.append(warning,el('h3','Fiktive Muster AG'),el('p','Testfälle: A unbekannt an vier Tagen, B widersprüchlich an fünf Tagen; Summe jeweils unterbrochen. A sinkt am Ende, B steigt.','muted'),shortChart({total,holders:[{holder:'Testfonds A',points:a},{holder:'Testfonds B',points:b},{holder:'Testfonds ohne bekannte Werte',points:a.map(p=>({date:p.date,value:null}))}]}));
+  };
+  root.append(demoButton,demo);
   const controls=el('div',undefined,'tools');const q=el('input');q.placeholder='Unternehmen oder ISIN suchen';q.setAttribute('aria-label',q.placeholder);q.style.flex='1 1 260px';controls.append(q);
   function select(label,opts){const s=el('select');s.setAttribute('aria-label',label);for(const [v,t] of opts){const o=el('option',t);o.value=v;s.append(o)}controls.append(s);return s}
   const source=select('Datenquelle',[['','Alle Datenquellen'],...[...new Set(rows.map(x=>x.source))].sort().map(x=>[x,x])]);
