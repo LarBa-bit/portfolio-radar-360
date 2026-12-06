@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from datetime import datetime, timezone
 from opportunity import build
+from freshness_shadow import compare as compare_freshness
 from sec_shadow import apply as apply_sec_shadow
 from xetra_directory import load as load_xetra, merge as merge_xetra
 
@@ -259,11 +260,13 @@ def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), x
                 sample("negative_filter", title, item, is_risk)
     activity = insider_activity(insider.get("items", []), datetime.now(timezone.utc).date())
     rows = build(signals, activity)
+    freshness = compare_freshness(signals, activity, news, rows, datetime.now(timezone.utc))
     for row in rows:
         row["insider_activity"] = activity.get(row["company_id"])
     for stats in diagnostics.values():
         stats["unique_issuers"] = len(stats.pop("issuers"))
     return {"updated": datetime.now(timezone.utc).isoformat(),
+            "freshness_shadow": freshness,
             "diagnostics": diagnostics,
             "directory": {"source": "SEC company_tickers.json", "rows": len(directory), "usable_issuers": len(added), "aliases": len(aliases), "error": directory_error},
             "xetra_directory": {"rows": len(xetra), "usable_instruments": xetra_added, "error": xetra_error},
@@ -282,6 +285,9 @@ if __name__ == "__main__":
     print("Xetra directory: " + json.dumps(result["xetra_directory"], sort_keys=True))
     print("Issuer directory: " + json.dumps(result["directory"], sort_keys=True))
     result["sec_shadow_coverage"] = apply_sec_shadow(result["items"], json.loads(Path("filings.json").read_text(encoding="utf-8")), directory, datetime.now(timezone.utc).date())
+    freshness = result.pop("freshness_shadow")
+    Path("freshness_shadow.json").write_text(json.dumps(freshness, ensure_ascii=False), encoding="utf-8")
+    print("Freshness shadow diagnostics: " + json.dumps({k:v for k,v in freshness.items() if k!="items"}))
     print("SEC shadow diagnostics: " + json.dumps(result["sec_shadow_coverage"]))
     Path("opportunity.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     print(f"Opportunity research hints: {len(result['items'])}")
