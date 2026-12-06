@@ -160,6 +160,10 @@ jobs:
         run: python3 scripts/test_gkg_pilot.py
       - name: Collect risk research hints
         run: python3 scripts/risk.py
+      - name: Test risk relationship shadow
+        run: python3 scripts/test_risk_relationship.py
+      - name: Compare risk relationships
+        run: python3 scripts/risk_relationship.py
       - name: Restore insider history
         uses: actions/cache/restore@v5
         with:
