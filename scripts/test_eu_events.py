@@ -48,4 +48,39 @@ class EventTests(unittest.TestCase):
         self.assertEqual(row["event_category"],"major_order")
         self.assertEqual(row["identity_status"],"unverified")
 
+    def test_french_categories(self):
+        cases=[
+            ("SA remporte un contrat majeur","major_order","chance"),
+            ("SA relève ses objectifs annuels","guidance_up","chance"),
+            ("Chiffre d’affaires en hausse de 12 %","revenue_growth","chance"),
+            ("Résultat net en hausse","profit_growth","chance"),
+            ("SA signe un partenariat stratégique","partnership","chance"),
+            ("Avertissement sur les résultats","profit_warning","risk"),
+            ("SA abaisse ses prévisions","guidance_down","risk"),
+            ("SA résilie un contrat","order_cancelled","risk"),
+            ("SA en cessation des paiements","insolvency","risk"),
+            ("Augmentation de capital","capital_increase","context"),
+            ("Rachat d’actions","buyback","context"),
+            ("Offre publique d’achat","merger","context"),
+            ("Émission obligataire","financing","context"),
+        ]
+        for title,key,direction in cases:
+            with self.subTest(title=title):
+                x=classify(title,"ad_hoc")
+                self.assertEqual((x["event_category"],x["event_direction"],x["event_status"]),(key,direction,"headline_hint"))
+    def test_french_uncertainty(self):
+        for title in ["SA ne remporte pas un contrat majeur","SA pourrait remporter un contrat majeur","SA envisage une augmentation de capital","Projet de fusion"]:
+            with self.subTest(title=title):
+                self.assertIsNone(classify(title,"ad_hoc")["event_category"])
+    def test_french_prior(self):
+        self.assertEqual(classify("Rappel : SA relève ses prévisions","ad_hoc")["event_status"],"prior_or_update")
+    def test_french_mixed(self):
+        self.assertEqual(classify("Chiffre d’affaires en hausse mais résultat net en baisse","ad_hoc")["event_status"],"ambiguous")
+    def test_french_unsupported(self):
+        self.assertEqual(classify("Rachat d’actions","directors_dealings")["event_status"],"unsupported_type")
+    def test_french_no_match(self):
+        self.assertEqual(classify("Publication du rapport annuel","corporate_news")["event_status"],"no_match")
+    def test_french_normalization(self):
+        self.assertEqual(classify("ÉMISSION OBLIGATAIRE","ad_hoc")["event_category"],"financing")
+
 if __name__=="__main__": unittest.main()
