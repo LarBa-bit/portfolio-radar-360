@@ -35,6 +35,10 @@ jobs:
         with:
           path: history/short_positions.json
           key: short-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Test short company summaries
+        run: python3 scripts/test_short_companies.py
+      - name: Summarize short positions by company
+        run: python3 scripts/short_companies.py
       - name: Test German and French disclosure events
         run: python3 scripts/test_eu_events.py
       - name: Prepare EU disclosure output
