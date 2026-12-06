@@ -23,6 +23,12 @@ class EventTests(unittest.TestCase):
             with self.subTest(title=title):
                 x=classify(title,"ad_hoc")
                 self.assertEqual((x["event_category"],x["event_direction"],x["event_status"]),(key,direction,"headline_hint"))
+    def test_casefold_variants(self):
+        for title in ["AG storniert Großauftrag","AG storniert Grossauftrag","AG storniert GROSSAUFTRAG","Großauftrag wurde storniert"]:
+            with self.subTest(title=title):
+                self.assertEqual(classify(title,"ad_hoc")["event_category"],"order_cancelled")
+        self.assertEqual(classify("AG schließt strategische Partnerschaft","ad_hoc")["event_category"],"partnership")
+        self.assertEqual(classify("Großauftrag erhalten","ad_hoc")["event_category"],"major_order")
     def test_uncertain(self):
         for title in ["AG erhält keinen Großauftrag","AG dementiert Gerüchte: AG erhält Großauftrag","AG plant Kapitalerhöhung","AG könnte Großauftrag erhalten","AG meldet keine Gewinnwarnung","AG meldet möglichen Insolvenzantrag"]:
             with self.subTest(title=title):
