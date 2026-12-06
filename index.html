@@ -267,13 +267,15 @@ async function loadOpportunity(target){
   const priority=select('Prioritätsfilter',[['all','Alle Prioritäten'],...Object.entries(labels).map(([k,v])=>[k,v[0]])]);
   const market=select('Kennungsfilter',[['all','Alle Kennungen'],['eu','Europäische Börsenkennung'],['isin','ISIN-basierte Kennung'],['other','Übrige / nicht eindeutig']]);
   const signal=select('Signalfilter',[['all','Alle Signale'],...Object.entries(categories).filter(([k])=>k!=='risk').map(([k,v])=>[k,v]),['risk','Mit Risikoabzug']]);
+  const freshness=select('Aktualitäts-Testbewertung',[['all','Alle Testbewertungen'],['changed','Abweichende Aktualitätsbewertung'],['same','Unveränderte Aktualitätsbewertung']]);
+  const validFresh=x=>x.freshness_shadow&&Number.isFinite(x.freshness_shadow.shadow_score)&&Number.isFinite(x.freshness_shadow.delta)&&x.freshness_shadow.baseline_score===x.score;
   const marketOf=x=>/^(XETRA|SIX|EURONEXT|CPH|LSE):/i.test(x.company_id)?'eu':/^ISIN:/i.test(x.company_id)?'isin':'other';
   const count=el('p',undefined,'muted opportunity-count');count.setAttribute('role','status');
   const list=el('div');target.append(controls,count,list);
   const watched=x=>stocks.some(s=>typeof s==='string'&&(matches(x.company,s)||s.trim().toUpperCase()===x.company_id.toUpperCase()));
   function render(){
    list.replaceChildren();
-   const selected=rows.filter(x=>(scope.value==='all'||watched(x))&&(priority.value==='all'||priority.value===x.priority)&&(market.value==='all'||market.value===marketOf(x))&&(signal.value==='all'||(signal.value==='risk'?x.risk_deduction>0:x.positive_reasons.some(r=>r?.evidence?.category===signal.value))));
+   const selected=rows.filter(x=>(freshness.value==='all'||(validFresh(x)&&(freshness.value==='changed'?x.freshness_shadow.delta!==0:x.freshness_shadow.delta===0)))&&(scope.value==='all'||watched(x))&&(priority.value==='all'||priority.value===x.priority)&&(market.value==='all'||market.value===marketOf(x))&&(signal.value==='all'||(signal.value==='risk'?x.risk_deduction>0:x.positive_reasons.some(r=>r?.evidence?.category===signal.value))));
    count.textContent=selected.length+' von '+rows.length+' Recherchekandidaten';
    if(!selected.length)list.append(el('p','Keine Kandidaten für diesen Filter.','muted'));
    for(const x of selected){
@@ -282,6 +284,7 @@ async function loadOpportunity(target){
     header.append(el('strong',x.company+' ('+x.company_id+')'),el('span',labels[x.priority][0],'signal '+labels[x.priority][1]));
     a.append(header,el('b',x.score+' / 100 Punkte','opportunity-score'));
     if(x.sec_shadow){const d=el('details');d.append(el('summary','SEC-Testbewertung: '+x.sec_shadow.score+' / 100 ('+(x.sec_shadow.delta>=0?'+':'')+x.sec_shadow.delta+')'));d.append(el('p','Experimentell – bisherige Bewertung und Rangfolge bleiben unverändert.'));for(const e of x.sec_shadow.reasons||[]){d.append(el('p',e.label+' · +'+e.points+' Punkte'),el('small',e.excerpt||''));try{const u=new URL(e.url);if(u.protocol==='https:'&&u.hostname==='www.sec.gov')d.append(link('SEC-Meldung',u.href))}catch{}}a.append(d);}
+    if(validFresh(x)){const s=x.freshness_shadow,d=el('details');d.append(el('summary','Aktualitäts-Testbewertung: '+s.shadow_score+' / 100 ('+(s.delta>=0?'+':'')+s.delta+' Punkte)'));d.append(el('p','Reguläre Bewertung: '+x.score+' / 100 · Experimentell, unabhängig von der SEC-Testbewertung. Rangfolge und Risikoabzug bleiben unverändert.'));const m=el('progress');m.max=100;m.value=s.shadow_score;m.setAttribute('aria-label','Aktualitäts-Testbewertung');d.append(m);if(!s.excluded?.length)d.append(el('p','Keine positiven Signale ausgeklammert.','muted'));for(const e of s.excluded||[]){d.append(el('p',(categories[e.category]||'Hinweis')+' · '+({feed_date_changed:'Feed-Datum geändert',observed_at_least_four_days:'Seit mindestens vier Tagen erfasst'}[e.reason]||'Prüfbedarf'),'watch'));try{const u=new URL(e.url);if(u.protocol==='https:'&&!u.username&&!u.password)d.append(link('Originalquelle',u.href))}catch{}}d.append(el('small','Erfassungsalter ist kein bestätigtes Artikelalter. Ausgeklammerte Hinweise können durch andere Belege ersetzt werden.'));a.append(d)}else a.append(el('small','Aktualitäts-Testbewertung nicht verfügbar.','muted'));
     const meter=el('progress');meter.max=100;meter.value=x.score;meter.setAttribute('aria-label','Recherchepriorität');a.append(meter);
     const totals=el('div',undefined,'opportunity-totals');
     for(const [label,value,cls] of [['Chancenpunkte',x.positive_points,'positive'],['Risikoabzug',x.risk_deduction,'negative']]){
@@ -331,7 +334,7 @@ async function loadOpportunity(target){
     a.append(details);list.append(a);
    }
   }
-  scope.onchange=priority.onchange=market.onchange=signal.onchange=render;render();
+  scope.onchange=priority.onchange=market.onchange=signal.onchange=freshness.onchange=render;render();
  }catch(e){target.textContent='Geheimtipp-Daten nicht verfügbar. Bitte später erneut versuchen.'}
 }
 
