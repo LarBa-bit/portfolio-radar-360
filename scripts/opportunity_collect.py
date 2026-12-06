@@ -280,6 +280,8 @@ if __name__ == "__main__":
             for p in ("history/news.json" if Path("history/news.json").exists() else "news.json", "insider.json", "risk.json")]
     directory, directory_error = load_sec_directory()
     xetra, xetra_error = load_xetra()
+    from risk_relationship import review_with_directory
+    review_with_directory(data[2], directory, xetra, PUBLIC_ISSUERS)
     rejected_samples = {}
     result = collect(*data, rejected_samples=rejected_samples, directory=directory, directory_error=directory_error, xetra=xetra, xetra_error=xetra_error)
     print("Xetra directory: " + json.dumps(result["xetra_directory"], sort_keys=True))
