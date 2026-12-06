@@ -138,6 +138,22 @@ jobs:
         with:
           path: history/news.json
           key: news-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Test article date queue
+        run: python3 scripts/test_article_date_queue.py
+      - name: Restore article date cache
+        uses: actions/cache/restore@v5
+        with:
+          path: history/article_dates.json
+          key: article-dates-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            article-dates-v1-
+      - name: Prepare article date queue
+        run: python3 scripts/article_date_queue.py
+      - name: Save article date cache
+        uses: actions/cache/save@v5
+        with:
+          path: history/article_dates.json
+          key: article-dates-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Collect risk research hints
         run: python3 scripts/risk.py
       - name: Restore insider history
