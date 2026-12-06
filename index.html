@@ -26,6 +26,7 @@
 <button data-tab="risiken">Risiken</button>
 <button data-tab="meldungen">SEC-Meldungen</button>
 <button data-tab="eu">EU-Meldungen</button>
+<button data-tab="short">Short Selling</button>
 </nav>
 <section id="panel">
 </section>
@@ -424,7 +425,57 @@ async function loadEU(target){
  }catch(e){root.textContent='EU-Meldungen derzeit nicht verfügbar. Bitte später erneut versuchen.'}
 }
 
-function show(tab){panel.replaceChildren();document.querySelectorAll('[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===tab);b.setAttribute('aria-pressed',String(b.dataset.tab===tab))});const h=document.createElement('h2');h.textContent={dashboard:'Tagesübersicht',geruechte:'Gerüchteküche',portfolio:'Meine Watchlist',insider:'Insider-Radar',ideen:'Geheimtipp-Radar',risiken:'Risiko-Radar',meldungen:'Offizielle SEC-Unternehmensmeldungen',eu:'Europäische Unternehmensmeldungen'}[tab];panel.append(h);const p=document.createElement('p');p.textContent={dashboard:'Dein persönlicher Einstieg in die tägliche Börsenrecherche.',geruechte:'Unbestätigte Meldungen separat recherchieren. Gerüchte sind keine bestätigten Tatsachen.',portfolio:'Unternehmen hinzufügen. Die Liste bleibt lokal in diesem Browser. Nachrichtensuchen öffnen externe Webseiten.',insider:'Gemeldete Insidergeschäfte aus SEC Form 4 und ergänzende Recherche.',ideen:'Automatische Recherchehinweise zu möglichen Chancen und Risiken.',risiken:'Automatische Recherchehinweise aus aktuellen Unternehmensnachrichten.',meldungen:'Offizielle EDGAR-Einreichungen der letzten sieben Kalendertage (abgeschlossene Werktage).',eu:'Offizielle europäische Unternehmensmeldungen aus freigegebenen Quellen.'}[tab];panel.append(p);if(tab==='eu'){loadEU(panel);return}if(tab==='meldungen'){loadFilings(panel);return}if(tab==='dashboard'){const metrics=document.createElement('div');metrics.className='metrics';for(const [label,value] of [['Watchlist',String(stocks.length)],['Feed-Treffer','—'],['Insider-Signale','—'],['Risikohinweise','—']]){const m=document.createElement('div'),b=document.createElement('b'),t=document.createElement('span');m.className='metric';b.textContent=value;t.textContent=label;m.append(b,t);metrics.append(m)}panel.append(metrics);const note=document.createElement('p');note.className='muted';note.textContent='Allgemeiner Marktfeed; Watchlist-Abgleich lokal anhand vollständiger und verkürzter Namen. Insider-Signale: gesammelte marktweite SEC-Stichproben; Risikohinweise: regelbasierte Auswertung von Nachrichtenüberschriften.';panel.append(note);const links=document.createElement('div');links.className='dashboard-links';for(const [key,label] of [['portfolio','Unternehmensnachrichten recherchieren'],['insider','Öffentliche Insidergeschäfte'],['ideen','Neue Anlageideen entdecken'],['geruechte','Marktgerüchte recherchieren'],['risiken','Unternehmensrisiken prüfen'],['eu','Europäische Unternehmensmeldungen']]){const b=document.createElement('button');b.textContent=label;b.onclick=()=>show(key);links.append(b)}panel.append(links);const priorityTarget=document.createElement('div');priorityTarget.textContent='Insider-Hinweise werden geladen …';panel.append(priorityTarget);const riskHeading=document.createElement('h3');riskHeading.textContent='Aktuelle Risikohinweise';const riskTarget=document.createElement('div');riskTarget.textContent='Risikohinweise werden geladen …';panel.append(riskHeading,riskTarget);loadDashboardRisk(riskTarget,metrics.children[3].firstChild);const feedHeading=document.createElement('h3');feedHeading.textContent='Aktuelle Meldungen';const feed=document.createElement('div');feed.textContent='Nachrichten werden geladen …';panel.append(feedHeading,feed);loadNews(feed,metrics.children[1].firstChild);
+
+async function loadShort(target){
+ const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
+ const root=el('div','Short Selling Radar wird geladen …');target.append(root);
+ try{
+  const res=await fetch('short_public.json',{cache:'no-store'});if(!res.ok)throw Error('HTTP');
+  const data=await res.json();if(data.schema_version!==1||!Array.isArray(data.companies))throw Error('schema');
+  const rows=data.status==='awaiting_approved_sources'?[]:data.companies;
+  const fmt=(v,suffix=' %')=>v==null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:4})+suffix;
+  root.replaceChildren();
+  if(data.status==='awaiting_approved_sources')root.append(el('p','Noch keine freigegebene Datenquelle angeschlossen. Es werden keine Leerverkaufsdaten abgerufen.','watch'));
+  root.append(el('p','Zuletzt öffentlich gemeldete Netto-Leerverkaufspositionen je Anbieter, nicht die gesamte aktuelle Leerverkaufsquote. Keine Handelssignale.','muted'));
+  const metrics=el('div',undefined,'metrics');
+  const sum=k=>rows.reduce((n,x)=>n+(Number(x[k])||0),0);
+  for(const [label,value] of [['Unternehmen (ISIN)',new Set(rows.map(x=>x.isin)).size],['Positionsmeldungen je Anbieter',sum('public_holders')],['Letzte Änderung: erhöht',sum('increased')],['Letzte Änderung: reduziert',sum('decreased')]]){
+   const m=el('div',undefined,'metric');m.append(el('b',String(value)),el('span',label));metrics.append(m);
+  }
+  root.append(metrics);
+  const controls=el('div',undefined,'tools');const q=el('input');q.placeholder='Unternehmen oder ISIN suchen';q.setAttribute('aria-label',q.placeholder);q.style.flex='1 1 260px';controls.append(q);
+  function select(label,opts){const s=el('select');s.setAttribute('aria-label',label);for(const [v,t] of opts){const o=el('option',t);o.value=v;s.append(o)}controls.append(s);return s}
+  const source=select('Datenquelle',[['','Alle Datenquellen'],...[...new Set(rows.map(x=>x.source))].sort().map(x=>[x,x])]);
+  const change=select('Veränderung',[['','Alle Veränderungen'],['increased','Erhöht'],['decreased','Reduziert'],['stale_holders','Ältere Meldungen'],['excluded_conflicts','Konflikte']]);
+  const sort=select('Sortierung',[['sum','Positionssumme absteigend'],['name','Unternehmen A–Z']]);
+  const count=el('p',undefined,'muted');count.setAttribute('role','status');const list=el('div'),more=el('button','Weitere Unternehmen');let limit=50;root.append(controls,count,list,more);
+  function render(){
+   const term=q.value.trim().toLowerCase();
+   const selected=rows.filter(x=>[x.company,x.isin].some(v=>String(v||'').toLowerCase().includes(term))&&(!source.value||x.source===source.value)&&(!change.value||Number(x[change.value])>0));
+   selected.sort((a,b)=>sort.value==='name'?a.company.localeCompare(b.company,'de'):(Number(b.reported_sum_percent??-1)-Number(a.reported_sum_percent??-1)));
+   count.textContent=Math.min(limit,selected.length)+' von '+selected.length+' Anbieter-Unternehmensgruppen';list.replaceChildren();
+   if(!selected.length)list.append(el('p',rows.length?'Keine Treffer für diesen Filter.':'Noch keine Leerverkaufspositionen verfügbar.','muted'));
+   for(const x of selected.slice(0,limit)){
+    const a=el('article',undefined,'opportunity-card'),head=el('div',undefined,'opportunity-header');
+    head.append(el('strong',x.company),el('strong',fmt(x.reported_sum_percent)));a.append(head,el('small',x.isin+' · '+x.source+' · '+x.public_holders+' öffentliche Positionsinhaber'));
+    a.append(el('div',x.increased+' erhöht · '+x.decreased+' reduziert'));
+    if(x.stale_holders||x.excluded_conflicts||x.sum_exceeds_100)a.append(el('p',x.stale_holders+' ältere Meldungen · '+x.excluded_conflicts+' ausgeschlossene Konflikte'+(x.sum_exceeds_100?' · Summe unplausibel':''),'watch'));
+    const d=el('details');d.append(el('summary','Positionsdetails und Zeitvergleiche'));
+    for(const p of x.positions||[]){
+     const b=el('div');b.append(el('strong',p.holder+' · '+fmt(p.percent)),el('p','Meldedatum: '+p.position_date+' · 7 Tage: '+fmt(p.delta_7d_pp,' PP')+' · 30 Tage: '+fmt(p.delta_30d_pp,' PP'),'muted'));
+     b.append(el('small','Vergleichsdaten: '+(p.baseline_7d_date||'—')+' / '+(p.baseline_30d_date||'—')));
+     try{const u=new URL(p.url);if(u.protocol==='https:'&&!u.username&&!u.password)b.append(el('p'),link('Originalmeldung',u.href))}catch{}
+     d.append(b);
+    }
+    a.append(d);list.append(a);
+   }
+   more.hidden=limit>=selected.length;
+  }
+  q.oninput=source.onchange=change.onchange=sort.onchange=()=>{limit=50;render()};more.onclick=()=>{limit+=50;render()};render();
+ }catch(e){root.textContent='Short Selling Radar derzeit nicht verfügbar.'}
+}
+
+function show(tab){panel.replaceChildren();document.querySelectorAll('[data-tab]').forEach(b=>{b.classList.toggle('active',b.dataset.tab===tab);b.setAttribute('aria-pressed',String(b.dataset.tab===tab))});const h=document.createElement('h2');h.textContent={dashboard:'Tagesübersicht',geruechte:'Gerüchteküche',portfolio:'Meine Watchlist',insider:'Insider-Radar',ideen:'Geheimtipp-Radar',risiken:'Risiko-Radar',meldungen:'Offizielle SEC-Unternehmensmeldungen',eu:'Europäische Unternehmensmeldungen',short:'Short Selling Radar'}[tab];panel.append(h);const p=document.createElement('p');p.textContent={dashboard:'Dein persönlicher Einstieg in die tägliche Börsenrecherche.',geruechte:'Unbestätigte Meldungen separat recherchieren. Gerüchte sind keine bestätigten Tatsachen.',portfolio:'Unternehmen hinzufügen. Die Liste bleibt lokal in diesem Browser. Nachrichtensuchen öffnen externe Webseiten.',insider:'Gemeldete Insidergeschäfte aus SEC Form 4 und ergänzende Recherche.',ideen:'Automatische Recherchehinweise zu möglichen Chancen und Risiken.',risiken:'Automatische Recherchehinweise aus aktuellen Unternehmensnachrichten.',meldungen:'Offizielle EDGAR-Einreichungen der letzten sieben Kalendertage (abgeschlossene Werktage).',eu:'Offizielle europäische Unternehmensmeldungen aus freigegebenen Quellen.',short:'Öffentlich gemeldete Netto-Leerverkaufspositionen.'}[tab];panel.append(p);if(tab==='short'){loadShort(panel);return}if(tab==='eu'){loadEU(panel);return}if(tab==='meldungen'){loadFilings(panel);return}if(tab==='dashboard'){const metrics=document.createElement('div');metrics.className='metrics';for(const [label,value] of [['Watchlist',String(stocks.length)],['Feed-Treffer','—'],['Insider-Signale','—'],['Risikohinweise','—']]){const m=document.createElement('div'),b=document.createElement('b'),t=document.createElement('span');m.className='metric';b.textContent=value;t.textContent=label;m.append(b,t);metrics.append(m)}panel.append(metrics);const note=document.createElement('p');note.className='muted';note.textContent='Allgemeiner Marktfeed; Watchlist-Abgleich lokal anhand vollständiger und verkürzter Namen. Insider-Signale: gesammelte marktweite SEC-Stichproben; Risikohinweise: regelbasierte Auswertung von Nachrichtenüberschriften.';panel.append(note);const links=document.createElement('div');links.className='dashboard-links';for(const [key,label] of [['portfolio','Unternehmensnachrichten recherchieren'],['insider','Öffentliche Insidergeschäfte'],['ideen','Neue Anlageideen entdecken'],['geruechte','Marktgerüchte recherchieren'],['risiken','Unternehmensrisiken prüfen'],['eu','Europäische Unternehmensmeldungen'],['short','Short Selling Radar']]){const b=document.createElement('button');b.textContent=label;b.onclick=()=>show(key);links.append(b)}panel.append(links);const priorityTarget=document.createElement('div');priorityTarget.textContent='Insider-Hinweise werden geladen …';panel.append(priorityTarget);const riskHeading=document.createElement('h3');riskHeading.textContent='Aktuelle Risikohinweise';const riskTarget=document.createElement('div');riskTarget.textContent='Risikohinweise werden geladen …';panel.append(riskHeading,riskTarget);loadDashboardRisk(riskTarget,metrics.children[3].firstChild);const feedHeading=document.createElement('h3');feedHeading.textContent='Aktuelle Meldungen';const feed=document.createElement('div');feed.textContent='Nachrichten werden geladen …';panel.append(feedHeading,feed);loadNews(feed,metrics.children[1].firstChild);
 const insiderFeed=document.createElement('div');
 const insiderHeading=document.createElement('h3');insiderHeading.textContent='Aktuelle Insidergeschäfte';panel.append(insiderHeading,insiderFeed);loadInsider(insiderFeed,metrics.children[2].firstChild,priorityTarget);
 const h2=document.createElement('h3');h2.textContent='Nachrichten deiner Watchlist';panel.append(h2);for(const stock of stocks){const a=document.createElement('article'),n=document.createElement('strong');n.textContent=stock;a.append(n,link('Letzte 24 Stunden','https://www.google.com/search?tbm=nws&tbs=qdr:d&q='+encodeURIComponent(stock+' Börse')));panel.append(a)}return}if(tab==='insider'){const feed=document.createElement('div');panel.append(feed);loadInsider(feed);}
