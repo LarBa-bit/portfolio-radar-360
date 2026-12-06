@@ -479,12 +479,12 @@ async function loadShortWatchCount(target){
   target.title='Nur exakte ISIN-Treffer mit öffentlichen Positionen';
  }catch{target.textContent='—';target.title='Daten nicht verfügbar'}
 }
-const shortPriorityLabels={insufficient_data:'Unzureichende Daten',observe:'Beobachten',elevated:'Erhöhter Prüfbedarf',high:'Hoher Prüfbedarf'};
+const shortPriorityLabels={insufficient_data:'Unzureichende Daten',observe:'Beobachten',elevated:'Erhöhter Prüfbedarf',high:'Hoher Prüfbedarf',very_high:'Sehr hoher Prüfbedarf'};
 function shortPriorityCard(p){
  const el=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n};
  const level=p&&Object.hasOwn(shortPriorityLabels,p.level)?p.level:'insufficient_data';
- const colors={insufficient_data:'#8996a8',observe:'#c5ad52',elevated:'#e2a345',high:'#e47743'};
- const widths={insufficient_data:0,observe:25,elevated:50,high:75};
+ const colors={insufficient_data:'#8996a8',observe:'#c5ad52',elevated:'#e2a345',high:'#e47743',very_high:'#c84b4b'};
+ const widths={insufficient_data:0,observe:25,elevated:50,high:75,very_high:100};
  const root=el('div');root.style.margin='10px 0';
  const label=el('strong',shortPriorityLabels[level]);label.style.color=colors[level];
  const track=el('div');track.style.cssText='height:7px;background:#35445a;border-radius:8px;margin:6px 0';
@@ -493,6 +493,46 @@ function shortPriorityCard(p){
  for(const reason of Array.isArray(p?.reasons)?p.reasons:['Keine geprüfte Bewertung verfügbar'])details.append(el('p',String(reason)));
  for(const h of Array.isArray(p?.qualifying_holders)?p.qualifying_holders:[])details.append(el('p',String(h.holder)+' · '+String(h.delta_pp)+' PP · '+String(h.baseline_date)+' bis '+String(h.position_date)));
  root.append(label,track,details,el('small','Experimentelle Recherchepriorität, kein Handelssignal.'));return root;
+}
+async function loadShortRisk(target){
+ const el=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n};
+ target.replaceChildren(el('h3','Short-Selling-Prüfhinweise'));
+ const note=el('p','Experimentelle Recherchehinweise, getrennt von nachrichtenbasierten Risiken. Keine Handelssignale.');note.className='muted';target.append(note);
+ const status=el('p','Daten werden geladen …');status.setAttribute('role','status');target.append(status);
+ const go=el('button','Short Selling Radar öffnen');go.onclick=()=>show('short');target.append(go);
+ try{
+  const res=await fetch('short_public.json',{cache:'no-store'});if(!res.ok)throw Error('HTTP');
+  const data=await res.json();if(data.schema_version!==1||!Array.isArray(data.companies)||!Array.isArray(data.priorities))throw Error('schema');
+  if(data.status==='awaiting_approved_sources'){status.textContent='— Keine freigegebene Datenquelle; keine Short-Selling-Prüfhinweise verfügbar.';return}
+  if(data.status!=='active'){status.textContent='— Datenstatus nicht bestätigt.';return}
+  const rank={elevated:1,high:2,very_high:3};
+  const rows=[];
+  for(const c of data.companies){
+   const matches=data.priorities.filter(p=>p.source===c.source&&p.isin===c.isin);
+   if(matches.length!==1)continue;
+   const p=matches[0],level=p.combined_level||p.level;
+   if(!Object.hasOwn(rank,level))continue;
+   rows.push({c,p,level});
+  }
+  rows.sort((a,b)=>rank[b.level]-rank[a.level]||String(a.c.company).localeCompare(String(b.c.company),'de'));
+  const filter=el('select');filter.setAttribute('aria-label','Short-Selling Watchlist');
+  for(const [v,t] of [['all','Alle Prüfhinweise'],['isin','Nur meine Watchlist (ISIN)'],['name','Mögliche Namenstreffer']]){const o=el('option',t);o.value=v;filter.append(o)}
+  const list=el('div');target.append(filter,list);
+  function render(){
+   list.replaceChildren();const selected=rows.filter(({c})=>filter.value==='all'||(filter.value==='isin'?shortWatchMatch(c)==='ISIN':shortWatchMatch(c)==='Namensgleichheit – Identität prüfen'));
+   status.textContent=selected.length+' von '+rows.length+' Anbieter-Unternehmensgruppen mit erhöhtem Prüfbedarf';
+   for(const {c,p,level} of selected){
+    const a=el('article');a.append(el('strong',c.company),el('p',c.isin+' · '+c.source));
+    const match=shortWatchMatch(c);if(match)a.append(el('p','Watchlist: '+match));
+    a.append(shortPriorityCard({...p,level}));
+    for(const e of Array.isArray(p.linked_events)?p.linked_events:[]){
+     try{const u=new URL(e.url);if(u.protocol!=='https:'||u.username||u.password)continue;const l=el('a',String(e.title));l.href=u.href;l.target='_blank';l.rel='noopener noreferrer';const line=el('p');line.append(l,document.createTextNode(' · '+String(e.source)+' · '+String(e.published_at)));a.append(line)}catch{}
+    }
+    list.append(a);
+   }
+  }
+  filter.onchange=render;render();
+ }catch{status.textContent='— Short-Selling-Daten nicht verfügbar.'}
 }
 async function loadShort(target){
  const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
@@ -578,7 +618,7 @@ function show(tab){panel.replaceChildren();document.querySelectorAll('[data-tab]
 const insiderFeed=document.createElement('div');
 const insiderHeading=document.createElement('h3');insiderHeading.textContent='Aktuelle Insidergeschäfte';panel.append(insiderHeading,insiderFeed);loadInsider(insiderFeed,metrics.children[2].firstChild,priorityTarget);
 const h2=document.createElement('h3');h2.textContent='Nachrichten deiner Watchlist';panel.append(h2);for(const stock of stocks){const a=document.createElement('article'),n=document.createElement('strong');n.textContent=stock;a.append(n,link('Letzte 24 Stunden','https://www.google.com/search?tbm=nws&tbs=qdr:d&q='+encodeURIComponent(stock+' Börse')));panel.append(a)}return}if(tab==='insider'){const feed=document.createElement('div');panel.append(feed);loadInsider(feed);}
-if(tab==='risiken'){const riskFeed=document.createElement('div');riskFeed.textContent='Risikohinweise werden geladen …';panel.append(riskFeed);loadRisk(riskFeed);const heading=document.createElement('h3');heading.textContent='Ergänzende Watchlist-Recherche';panel.append(heading)}if(tab==='portfolio'){const f=document.createElement('form'),i=document.createElement('input'),b=document.createElement('button');i.placeholder='Unternehmen';i.required=true;b.textContent='Hinzufügen';f.append(i,b);panel.append(f);const d=document.createElement('details'),summary=document.createElement('summary'),ta=document.createElement('textarea'),tools=document.createElement('div'),imp=document.createElement('button'),exp=document.createElement('button'),status=document.createElement('p');summary.textContent='Portfolio importieren / exportieren';ta.placeholder='Ein Wertpapier pro Zeile';ta.setAttribute('aria-label','Wertpapierliste');tools.className='tools';imp.textContent='Liste importieren';exp.textContent='Liste exportieren';status.setAttribute('role','status');tools.append(imp,exp);d.append(summary,ta,tools,status);panel.append(d);imp.onclick=()=>{const entries=ta.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);const seen=new Set(stocks.map(x=>x.toLowerCase()));const fresh=entries.filter(x=>{const k=x.toLowerCase();if(seen.has(k))return false;seen.add(k);return true});stocks.push(...fresh);const ok=save();show(tab);const details=panel.querySelector('details');details.open=true;details.querySelector('[role=status]').textContent=fresh.length+' hinzugefügt. '+(ok?'Lokal gespeichert.':'Speicherung nicht verfügbar.')};exp.onclick=()=>{ta.value=stocks.join('\n');ta.focus();ta.select();status.textContent='Liste zum Kopieren ausgewählt.'};f.onsubmit=e=>{e.preventDefault();const s=i.value.trim();if(s&&!stocks.some(x=>x.toLowerCase()===s.toLowerCase())){stocks.push(s);const ok=save();show(tab);if(!ok)alert('Lokale Speicherung nicht verfügbar.')}}}if(tab==='ideen'){const feed=document.createElement('div');feed.textContent='Recherchekandidaten werden geladen …';panel.append(feed);loadOpportunity(feed);const heading=document.createElement('h3');heading.textContent='Ergänzende Themenrecherche';panel.append(heading);for(const s of ['Robotik','Halbleiter','Energietechnik','Cybersicherheit','Raumfahrt']){const a=document.createElement('article');a.append(link(s,'https://www.google.com/search?tbm=nws&q='+encodeURIComponent(s+' börsennotierte Unternehmen Wachstum')));panel.append(a)}return}if(tab==='portfolio'){const count=document.createElement('p');count.textContent=stocks.length+' Wertpapiere in der Watchlist';panel.append(count)}for(const [idx,s] of stocks.entries()){const a=document.createElement('article'),n=document.createElement('strong');n.textContent=s;a.append(n,link('Recherche','https://www.google.com/search?tbm=nws&q='+encodeURIComponent(s+({portfolio:' Aktie Nachrichten',geruechte:' Übernahmegerüchte Spekulation Börse',insider:' Insider transactions directors dealings',risiken:' Gewinnwarnung Kapitalerhöhung'}[tab]))));if(tab==='portfolio'){const b=document.createElement('button');b.textContent='Entfernen';b.onclick=()=>{stocks.splice(idx,1);save();show(tab)};a.append(b)}panel.append(a)}if(tab==='insider'){panel.append(link('SEC EDGAR','https://www.sec.gov/edgar/search/'))}}document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>show(b.dataset.tab));show('dashboard');
+if(tab==='risiken'){const riskFeed=document.createElement('div');riskFeed.textContent='Risikohinweise werden geladen …';panel.append(riskFeed);loadRisk(riskFeed);const shortRisk=document.createElement('section');panel.append(shortRisk);loadShortRisk(shortRisk);const heading=document.createElement('h3');heading.textContent='Ergänzende Watchlist-Recherche';panel.append(heading)}if(tab==='portfolio'){const f=document.createElement('form'),i=document.createElement('input'),b=document.createElement('button');i.placeholder='Unternehmen';i.required=true;b.textContent='Hinzufügen';f.append(i,b);panel.append(f);const d=document.createElement('details'),summary=document.createElement('summary'),ta=document.createElement('textarea'),tools=document.createElement('div'),imp=document.createElement('button'),exp=document.createElement('button'),status=document.createElement('p');summary.textContent='Portfolio importieren / exportieren';ta.placeholder='Ein Wertpapier pro Zeile';ta.setAttribute('aria-label','Wertpapierliste');tools.className='tools';imp.textContent='Liste importieren';exp.textContent='Liste exportieren';status.setAttribute('role','status');tools.append(imp,exp);d.append(summary,ta,tools,status);panel.append(d);imp.onclick=()=>{const entries=ta.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);const seen=new Set(stocks.map(x=>x.toLowerCase()));const fresh=entries.filter(x=>{const k=x.toLowerCase();if(seen.has(k))return false;seen.add(k);return true});stocks.push(...fresh);const ok=save();show(tab);const details=panel.querySelector('details');details.open=true;details.querySelector('[role=status]').textContent=fresh.length+' hinzugefügt. '+(ok?'Lokal gespeichert.':'Speicherung nicht verfügbar.')};exp.onclick=()=>{ta.value=stocks.join('\n');ta.focus();ta.select();status.textContent='Liste zum Kopieren ausgewählt.'};f.onsubmit=e=>{e.preventDefault();const s=i.value.trim();if(s&&!stocks.some(x=>x.toLowerCase()===s.toLowerCase())){stocks.push(s);const ok=save();show(tab);if(!ok)alert('Lokale Speicherung nicht verfügbar.')}}}if(tab==='ideen'){const feed=document.createElement('div');feed.textContent='Recherchekandidaten werden geladen …';panel.append(feed);loadOpportunity(feed);const heading=document.createElement('h3');heading.textContent='Ergänzende Themenrecherche';panel.append(heading);for(const s of ['Robotik','Halbleiter','Energietechnik','Cybersicherheit','Raumfahrt']){const a=document.createElement('article');a.append(link(s,'https://www.google.com/search?tbm=nws&q='+encodeURIComponent(s+' börsennotierte Unternehmen Wachstum')));panel.append(a)}return}if(tab==='portfolio'){const count=document.createElement('p');count.textContent=stocks.length+' Wertpapiere in der Watchlist';panel.append(count)}for(const [idx,s] of stocks.entries()){const a=document.createElement('article'),n=document.createElement('strong');n.textContent=s;a.append(n,link('Recherche','https://www.google.com/search?tbm=nws&q='+encodeURIComponent(s+({portfolio:' Aktie Nachrichten',geruechte:' Übernahmegerüchte Spekulation Börse',insider:' Insider transactions directors dealings',risiken:' Gewinnwarnung Kapitalerhöhung'}[tab]))));if(tab==='portfolio'){const b=document.createElement('button');b.textContent='Entfernen';b.onclick=()=>{stocks.splice(idx,1);save();show(tab)};a.append(b)}panel.append(a)}if(tab==='insider'){panel.append(link('SEC EDGAR','https://www.sec.gov/edgar/search/'))}}document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>show(b.dataset.tab));show('dashboard');
 </script>
 </body>
 </html>
