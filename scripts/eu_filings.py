@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
+from eu_events import classify
 
 TYPES={"ad_hoc","corporate_news","directors_dealings","voting_rights","takeover","other"}
 def valid_isin(value):
@@ -41,7 +42,7 @@ def normalize(raw):
     return {"id":hashlib.sha256((source+"\n"+url).encode()).hexdigest(),
             "source":source,"company":company,"isin":isin,"title":title,"url":url,
             "published_at":published.astimezone(timezone.utc).isoformat(),
-            "type":kind,"identity_status":"unverified","event_category":None}
+            "type":kind,"identity_status":"unverified",**classify(title,kind)}
 
 def empty_output():
     return {"schema_version":1,"updated":datetime.now(timezone.utc).isoformat(),
