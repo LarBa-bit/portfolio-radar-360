@@ -117,6 +117,8 @@ jobs:
         with:
           path: history/sec_text.json
           key: sec-text-v5-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Test publisher article dates
+        run: python3 scripts/test_article_dates.py
       - name: Test news history
         run: python3 scripts/news_history.py --self-test
       - name: Restore news history
