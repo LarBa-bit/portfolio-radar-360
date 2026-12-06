@@ -21,6 +21,22 @@ jobs:
         run: python3 scripts/test_eu_events.py
       - name: Prepare EU disclosure output
         run: python3 scripts/eu_filings.py
+      - name: Test EU disclosure history
+        run: python3 scripts/test_eu_history.py
+      - name: Restore EU disclosure history
+        uses: actions/cache/restore@v5
+        with:
+          path: history/eu_filings.json
+          key: eu-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            eu-history-v1-
+      - name: Merge EU disclosure history
+        run: python3 scripts/eu_history.py
+      - name: Save EU disclosure history
+        uses: actions/cache/save@v5
+        with:
+          path: history/eu_filings.json
+          key: eu-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Test risk engine
         run: python3 scripts/risk.py --self-test
       - name: Test opportunity engine
