@@ -1,7 +1,8 @@
 """Manual GKG archive pilot; aggregate diagnostics only."""
 import io,json,re,zipfile,signal,time
 from urllib.request import Request,build_opener,HTTPRedirectHandler
-from datetime import datetime,timezone
+from datetime import datetime,timezone,timedelta
+from urllib.error import HTTPError
 from collections import Counter
 
 HOST="https://data.gdeltproject.org/gdeltv2/"
@@ -24,6 +25,20 @@ def archive_url(manifest):
             if not 0<size<=LIMIT: raise ValueError("Archive exceeds limit")
             return HOST+m.group(1)
     raise ValueError("No GKG archive")
+def previous_archive(url):
+    stamp=url.rsplit("/",1)[1].split(".")[0]
+    previous=datetime.strptime(stamp,"%Y%m%d%H%M%S")-timedelta(minutes=15)
+    return HOST+previous.strftime("%Y%m%d%H%M%S")+".gkg.csv.zip"
+def download_archive(url,fetcher=fetch):
+    try:
+        return url,fetcher(url,LIMIT)
+    except HTTPError as exc:
+        if exc.code!=404: raise
+        # Do not retry if the failed response could have consumed the budget.
+        exc.close()
+        previous=previous_archive(url)
+        print("GKG archive unavailable (404); trying previous interval: "+previous,flush=True)
+        return previous,fetcher(previous,LIMIT)
 def analyze(raw):
     counts=Counter()
     total=0
@@ -46,9 +61,13 @@ def main():
     signal.alarm(65)
     result={"status":"unavailable","attribution":"The GDELT Project","attribution_url":"https://www.gdeltproject.org/"}
     try:
+        result["stage"]="manifest"
         url=archive_url(fetch(HOST+"lastupdate.txt",16000).decode("ascii"))
-        raw=fetch(url,LIMIT)
-        result.update(analyze(raw),status="ok",archive=url,compressed_bytes=len(raw))
+        result["stage"]="archive"
+        result["requested_archive"]=url
+        url,raw=download_archive(url)
+        result["stage"]="analysis"
+        result.update(analyze(raw),status="ok",archive=url,compressed_bytes=len(raw),stage="complete")
     except Exception as exc:
         result.update(error=type(exc).__name__)
         if hasattr(exc,"code"): result["http_status"]=exc.code
