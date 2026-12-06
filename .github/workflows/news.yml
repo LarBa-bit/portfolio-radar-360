@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@v5
       - name: Test EU disclosure schema
         run: python3 scripts/test_eu_filings.py
+      - name: Test German disclosure events
+        run: python3 scripts/test_eu_events.py
       - name: Prepare EU disclosure output
         run: python3 scripts/eu_filings.py
       - name: Test risk engine
