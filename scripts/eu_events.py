@@ -3,14 +3,14 @@ import re
 import unicodedata
 
 RULES=[
-("major_order","chance",r"\b(?:erhält|gewinnt|sichert sich|meldet|erteilt)\b.{0,65}\b(?:neuen\s+)?(?:großauftrag|grossauftrag|kundenauftrag|millionenauftrag)\b|\bgroßauftrag\b.{0,40}\b(?:erhalten|gewonnen)\b"),
+("major_order","chance",r"\b(?:erhält|gewinnt|sichert sich|meldet|erteilt)\b.{0,65}\b(?:neuen\s+)?(?:grossauftrag|kundenauftrag|millionenauftrag)\b|\bgrossauftrag\b.{0,40}\b(?:erhalten|gewonnen)\b"),
 ("guidance_up","chance",r"\b(?:hebt|erhöht)\b.{0,60}\b(?:prognose|jahresprognose|gewinnprognose|umsatzprognose|ergebnisprognose)\b|\b(?:prognose|jahresprognose)\b.{0,35}\b(?:angehoben|erhöht)\b"),
 ("revenue_growth","chance",r"\b(?:umsatzwachstum|umsatzsteigerung)\b|\b(?:umsatz|umsätze)\b.{0,35}\b(?:steigt|steigen|gestiegen|wächst|gewachsen)\b|\bsteigert\b.{0,30}\b(?:umsatz|umsätze)\b"),
 ("profit_growth","chance",r"\b(?:gewinnwachstum|gewinnsteigerung)\b|\b(?:gewinn|jahresüberschuss|betriebsergebnis)\b.{0,35}\b(?:steigt|gestiegen|wächst|gewachsen)\b|\bsteigert\b.{0,30}\b(?:gewinn|jahresüberschuss)\b"),
-("partnership","chance",r"\b(?:schließt|vereinbart|startet|gründet)\b.{0,50}\bstrategische\s+(?:partnerschaft|kooperation)\b"),
+("partnership","chance",r"\b(?:schliesst|vereinbart|startet|gründet)\b.{0,50}\bstrategische\s+(?:partnerschaft|kooperation)\b"),
 ("profit_warning","risk",r"\bgewinnwarnung\b"),
 ("guidance_down","risk",r"\b(?:senkt|reduziert|korrigiert)\b.{0,60}\b(?:prognose|jahresprognose|gewinnprognose|umsatzprognose|ergebnisprognose)\b|\b(?:prognose|jahresprognose)\b.{0,35}\b(?:gesenkt|reduziert)\b"),
-("order_cancelled","risk",r"\b(?:auftragsstornierung|vertragskündigung)\b|\b(?:storniert|kündigt)\b.{0,50}\b(?:auftrag|großauftrag|kundenauftrag|vertrag)\b|\b(?:auftrag|großauftrag|kundenauftrag)\b.{0,30}\b(?:storniert|gekündigt)\b"),
+("order_cancelled","risk",r"\b(?:auftragsstornierung|vertragskündigung)\b|\b(?:storniert|kündigt)\b.{0,50}\b(?:auftrag|grossauftrag|kundenauftrag|vertrag)\b|\b(?:auftrag|grossauftrag|kundenauftrag)\b.{0,30}\b(?:storniert|gekündigt)\b"),
 ("insolvency","risk",r"\b(?:insolvenzantrag|insolvenzverfahren|zahlungsunfähigkeit)\b|\bmeldet\b.{0,30}\binsolvenz\b"),
 ("capital_increase","context",r"\bkapitalerhöhung\b"),
 ("buyback","context",r"\b(?:aktienrückkauf|aktienrückkaufprogramm)\b"),
