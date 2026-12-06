@@ -31,4 +31,10 @@ class Tests(unittest.TestCase):
         self.assertEqual(classify("Firma könnte Insolvenz beantragen")["relationship"],"unclear")
     def test_multiple_expanded(self):
         self.assertEqual(classify("Firma und Partner meldet Produktionsstopp")["relationship"],"unclear")
+    def test_diagnostic_reasons(self):
+        for title,reason in [(None,"invalid_title"),("Firma meldet Gewinnwarnung?","uncertainty_or_negation"),("Firma: Gewinnwarnung von Firma belastet die Aktie","ambiguous_third_party_names"),("Firma und Partner meldet Produktionsstopp","ambiguous_subject"),("Firma: Gewinnwarnung","no_explicit_relationship")]:
+            with self.subTest(title=title):
+                r=classify(title)
+                self.assertEqual(r["relationship"],"unclear")
+                self.assertEqual(r["reason"],reason)
 if __name__=="__main__": unittest.main(verbosity=2)
