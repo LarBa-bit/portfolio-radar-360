@@ -156,10 +156,12 @@ jobs:
           key: article-dates-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Test GDELT pilot
         run: python3 scripts/test_gdelt_pilot.py
-      - name: Run internal GDELT pilot
+      - name: Test GKG pilot
+        run: python3 scripts/test_gkg_pilot.py
+      - name: Run internal GKG pilot
         if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 2
-        run: python3 scripts/gdelt_pilot.py
+        run: python3 scripts/gkg_pilot.py
       - name: Collect risk research hints
         run: python3 scripts/risk.py
       - name: Restore insider history
