@@ -183,6 +183,8 @@ jobs:
         run: python3 scripts/event_duplicates.py
       - name: Test SEC shadow score
         run: python3 scripts/sec_shadow.py
+      - name: Test news freshness shadow score
+        run: python3 scripts/test_freshness_shadow.py
       - name: Collect opportunity research hints
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
