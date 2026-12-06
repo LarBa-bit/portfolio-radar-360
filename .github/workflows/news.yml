@@ -19,6 +19,22 @@ jobs:
         run: python3 scripts/test_eu_filings.py
       - name: Test short position analysis
         run: python3 scripts/test_short_positions.py
+      - name: Test short position history
+        run: python3 scripts/test_short_history.py
+      - name: Restore short position history
+        uses: actions/cache/restore@v5
+        with:
+          path: history/short_positions.json
+          key: short-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            short-history-v1-
+      - name: Merge short position history
+        run: python3 scripts/short_history.py
+      - name: Save short position history
+        uses: actions/cache/save@v5
+        with:
+          path: history/short_positions.json
+          key: short-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Test German and French disclosure events
         run: python3 scripts/test_eu_events.py
       - name: Prepare EU disclosure output
