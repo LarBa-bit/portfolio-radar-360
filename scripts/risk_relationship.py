@@ -125,12 +125,71 @@ def verify_relationship(row,index):
                     subject=None,actor=None)
     return dict(out,identity_status="directory_match",subject_id=ids[0],actor_id=ids[1])
 
+
+def possible_event_pairs(rows,index):
+    """Review links only; no transitive merge or scoring changes."""
+    from datetime import datetime
+    from difflib import SequenceMatcher
+    def candidate(row):
+        title=row.get("title","")
+        source=row.get("source","")
+        if not isinstance(title,str) or not isinstance(source,str):
+            return None
+        if source and title.endswith(" - "+source):
+            title=title[:-len(source)-3]
+        core=re.sub(r"\s+[–—-]\s+zu recht\?$","",title,flags=re.I)
+        # Only explicit leading issuer or issuer following a narrow target prefix.
+        namepart=re.sub(r"^kursziel gesenkt:\s*","",core,flags=re.I)
+        ids=set()
+        if row.get("identity_status")=="directory_match" and row.get("relationship")=="direct":
+            ids.add(row["subject_id"])
+        elif row.get("analyst_status")=="headline_hint":
+            for m in re.finditer(r"[- ]aktie\b|:",namepart,re.I):
+                ids.update(index.get(namepart[:m.start()].strip().casefold(),set()))
+        if len(ids)!=1:
+            return None
+        actions=set(row.get("analyst_actions",[]))
+        if row.get("analyst_status")=="headline_hint" and actions:
+            kind="analyst"
+            topics=actions
+        elif row.get("relationship")=="direct":
+            kind="direct"
+            topics=set(row.get("categories",[]))
+        else:
+            return None
+        try:
+            date=datetime.fromisoformat(row["date"].replace("Z","+00:00"))
+            if date.tzinfo is None: return None
+        except (KeyError,ValueError,TypeError,AttributeError):
+            return None
+        url=row.get("url")
+        if not isinstance(url,str) or not url.startswith("https://"): return None
+        normalized=" ".join(re.findall(r"\w+",core.casefold()))
+        numbers=set(re.findall(r"\d+(?:[.,]\d+)*",core))
+        return (next(iter(ids)),kind,topics,date,url,normalized,numbers)
+    candidates=[c for row in rows if (c:=candidate(row)) is not None]
+    pairs=[]
+    for i,a in enumerate(candidates):
+        for b in candidates[i+1:]:
+            if a[:2]!=b[:2] or a[4]==b[4] or not a[2]&b[2]: continue
+            if abs((a[3]-b[3]).total_seconds())>48*3600: continue
+            if a[6] and b[6] and a[6]!=b[6]: continue
+            if a[1]=="analyst" and any({x,y}<=a[2]|b[2] for x,y in [("upgrade","downgrade"),("target_up","target_down"),("buy","sell")]): continue
+            similarity=SequenceMatcher(None,a[5],b[5]).ratio()
+            if similarity<0.65: continue
+            pairs.append({"issuer_id":a[0],"kind":a[1],"shared_topics":sorted(a[2]&b[2]),"urls":[a[4],b[4]],"similarity":round(similarity,3),"status":"possible_same_event"})
+    return {"status":"review_only","eligible_articles":len(candidates),"pairs":pairs}
+
 def review_with_directory(data,directory,xetra,curated):
     result=annotate(data)
     index=identity_index(directory,xetra,curated)
     result["items"]=[verify_relationship(row,index) for row in result["items"]]
     result["counts"]=dict(Counter(row["relationship"] for row in result["items"]))
     result["status"]="experimental_directory_match"
+    result["event_review"]=possible_event_pairs(result["items"],index)
+    print("Risk event review: "+json.dumps({"eligible_articles":result["event_review"]["eligible_articles"],"possible_pairs":len(result["event_review"]["pairs"])}))
+    for pair in result["event_review"]["pairs"][:100]:
+        print("Risk event pair: "+json.dumps(pair,ensure_ascii=True))
     print("Risk identity coverage: "+json.dumps(dict(Counter(row["identity_status"] for row in result["items"]))))
     print("Risk identity relationships: "+json.dumps(result["counts"]))
     for row in result["items"][:100]:
