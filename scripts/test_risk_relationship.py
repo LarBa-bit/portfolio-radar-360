@@ -103,4 +103,12 @@ class Tests(unittest.TestCase):
     def test_analyst_multiple(self):
         from risk_relationship import analyst_details
         self.assertEqual(analyst_details("Kursziel sinkt - Verkaufsempfehlung")["analyst_actions"],["target_down","sell"])
+    def test_analyst_german_downgrade(self):
+        from risk_relationship import analyst_details
+        self.assertEqual(analyst_details("Renk-Aktie stürzt nach Analysten-Downgrade ab – zu Recht? - wallstreetONLINE")["analyst_actions"],["downgrade"])
+        self.assertEqual(analyst_details("Kursziel gesenkt: Renk-Aktie gibt nach Analysten-Downgrade deutlich nach - zu Recht? - FinanzNachrichten.de")["analyst_actions"],["downgrade","target_down"])
+    def test_analyst_followup_still_uncertain(self):
+        from risk_relationship import analyst_details
+        for title in ["Analysten-Downgrade?","Kein Analysten-Downgrade – zu Recht?","Analysten-Downgrade erwartet – zu Recht?"]:
+            with self.subTest(title=title): self.assertEqual(analyst_details(title)["analyst_status"],"uncertain")
 if __name__=="__main__": unittest.main(verbosity=2)
