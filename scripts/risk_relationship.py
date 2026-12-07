@@ -62,8 +62,8 @@ def classify_relationship(title):
 
 
 ANALYST_ACTIONS = [
-    ("downgrade", r"\b(?:rating downgrade|analystenabstufung|stuft .{1,80} herab|analyst(?:s)? downgrades? .{1,80})\b"),
-    ("upgrade", r"\b(?:rating upgrade|analystenaufstufung|stuft .{1,80} herauf|analyst(?:s)? upgrades? .{1,80})\b"),
+    ("downgrade", r"\b(?:rating downgrade|analysten[- ]downgrade|analystenabstufung|stuft .{1,80} herab|analyst(?:s)? downgrades? .{1,80})\b"),
+    ("upgrade", r"\b(?:rating upgrade|analysten[- ]upgrade|analystenaufstufung|stuft .{1,80} herauf|analyst(?:s)? upgrades? .{1,80})\b"),
     ("target_down", r"\b(?:kursziel\s+(?:sinkt|gesenkt)|senkt (?:das )?kursziel|(?:cuts?|lowers?) (?:the )?price target|price target (?:cut|lowered))\b"),
     ("target_up", r"\b(?:kursziel\s+(?:steigt|erhöht)|erhöht (?:das )?kursziel|raises? (?:the )?price target|price target raised)\b"),
     ("buy", r"\b(?:kaufempfehlung|buy rating|buy recommendation)\b"),
@@ -74,10 +74,11 @@ ANALYST_ACTIONS = [
 def analyst_details(title):
     if not isinstance(title,str):
         return {"analyst_actions":[],"analyst_status":"none"}
-    actions=[key for key,pattern in ANALYST_ACTIONS if re.search(pattern,title,re.I)]
+    core=re.sub(r"\s+[–—-]\s+zu recht\?\s*(?: - [^?]+)?$", "", title, flags=re.I)
+    actions=[key for key,pattern in ANALYST_ACTIONS if re.search(pattern,core,re.I)]
     if not actions:
         return {"analyst_actions":[],"analyst_status":"context_only" if ANALYST.search(title) else "none"}
-    if UNCERTAIN.search(title) or QUALIFIER.search(title):
+    if UNCERTAIN.search(core) or QUALIFIER.search(core):
         return {"analyst_actions":[],"analyst_status":"uncertain"}
     return {"analyst_actions":actions,"analyst_status":"headline_hint"}
 
