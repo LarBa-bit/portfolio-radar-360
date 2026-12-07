@@ -85,4 +85,22 @@ class Tests(unittest.TestCase):
         row=annotate({"items":[{"title":"US-Arbeitsmarkt schrumpft","level":"high"}]})["items"][0]
         r=verify_relationship(row,{})
         self.assertEqual((r["relationship"],r["identity_status"],r["level"]),("macro","not_applicable","high"))
+    def test_analyst_actions(self):
+        from risk_relationship import analyst_details
+        for title,action in [("Acme: Rating Downgrade","downgrade"),("Analyst upgrades Acme","upgrade"),("Analyst senkt Kursziel für Acme","target_down"),("Kursziel steigt auf 50 Euro","target_up"),("Acme: Kaufempfehlung","buy"),("Acme: Hold rating","hold"),("Acme: Verkaufsempfehlung","sell")]:
+            with self.subTest(title=title): self.assertIn(action,analyst_details(title)["analyst_actions"])
+    def test_analyst_uncertainty(self):
+        from risk_relationship import analyst_details
+        self.assertEqual(analyst_details("Keine Kaufempfehlung für Acme")["analyst_status"],"uncertain")
+        self.assertEqual(analyst_details("Kursziel sinkt?")["analyst_actions"],[])
+    def test_analyst_context_only(self):
+        from risk_relationship import analyst_details
+        self.assertEqual(analyst_details("Acme: Aktienanalyse")["analyst_status"],"context_only")
+        self.assertEqual(analyst_details("Acme meldet Gewinnwarnung")["analyst_status"],"none")
+    def test_analyst_mixed(self):
+        row=annotate({"items":[{"title":"Acme meldet Gewinnwarnung - Kursziel sinkt","level":"high"}]})["items"][0]
+        self.assertEqual((row["relationship"],row["analyst_actions"],row["level"]),("direct",["target_down"],"high"))
+    def test_analyst_multiple(self):
+        from risk_relationship import analyst_details
+        self.assertEqual(analyst_details("Kursziel sinkt - Verkaufsempfehlung")["analyst_actions"],["target_down","sell"])
 if __name__=="__main__": unittest.main(verbosity=2)
