@@ -60,8 +60,32 @@ def classify_relationship(title):
         return dict(relationship="sector",subject=None,actor=None,reason="explicit_sector_scope")
     return result
 
+
+ANALYST_ACTIONS = [
+    ("downgrade", r"\b(?:rating downgrade|analystenabstufung|stuft .{1,80} herab|analyst(?:s)? downgrades? .{1,80})\b"),
+    ("upgrade", r"\b(?:rating upgrade|analystenaufstufung|stuft .{1,80} herauf|analyst(?:s)? upgrades? .{1,80})\b"),
+    ("target_down", r"\b(?:kursziel\s+(?:sinkt|gesenkt)|senkt (?:das )?kursziel|(?:cuts?|lowers?) (?:the )?price target|price target (?:cut|lowered))\b"),
+    ("target_up", r"\b(?:kursziel\s+(?:steigt|erhöht)|erhöht (?:das )?kursziel|raises? (?:the )?price target|price target raised)\b"),
+    ("buy", r"\b(?:kaufempfehlung|buy rating|buy recommendation)\b"),
+    ("hold", r"\b(?:halteempfehlung|hold rating|hold recommendation)\b"),
+    ("sell", r"\b(?:verkaufsempfehlung|sell rating|sell recommendation)\b"),
+]
+
+def analyst_details(title):
+    if not isinstance(title,str):
+        return {"analyst_actions":[],"analyst_status":"none"}
+    actions=[key for key,pattern in ANALYST_ACTIONS if re.search(pattern,title,re.I)]
+    if not actions:
+        return {"analyst_actions":[],"analyst_status":"context_only" if ANALYST.search(title) else "none"}
+    if UNCERTAIN.search(title) or QUALIFIER.search(title):
+        return {"analyst_actions":[],"analyst_status":"uncertain"}
+    return {"analyst_actions":actions,"analyst_status":"headline_hint"}
+
 def annotate(data):
-    items=[dict(row,**classify_relationship(row.get("title")),source_hint=source_hint(row.get("title"))) for row in data["items"]]
+    items=[dict(row,**classify_relationship(row.get("title")),source_hint=source_hint(row.get("title")),**analyst_details(row.get("title"))) for row in data["items"]]
+    for row in items:
+        if row["analyst_status"] != "none":
+            row["source_hint"]="analyst_context"
     counts=Counter(x["relationship"] for x in items)
     return {"status":"experimental_headline_subject_only","counts":dict(counts),"items":items}
 
@@ -109,7 +133,7 @@ def review_with_directory(data,directory,xetra,curated):
     print("Risk identity coverage: "+json.dumps(dict(Counter(row["identity_status"] for row in result["items"]))))
     print("Risk identity relationships: "+json.dumps(result["counts"]))
     for row in result["items"][:100]:
-        print("Risk identity review: "+json.dumps({k:row.get(k) for k in ("title","relationship","identity_status","subject_id","actor_id","extracted_subject","reason","macro_topic")},ensure_ascii=True))
+        print("Risk identity review: "+json.dumps({k:row.get(k) for k in ("title","relationship","identity_status","subject_id","actor_id","extracted_subject","reason","macro_topic","analyst_status","analyst_actions")},ensure_ascii=True))
     Path("risk_identity_shadow.json").write_text(json.dumps(result,ensure_ascii=False),encoding="utf-8")
     return result
 
@@ -117,6 +141,7 @@ if __name__=="__main__":
     result=annotate(json.loads(Path("risk.json").read_text(encoding="utf-8")))
     Path("risk_relationship_shadow.json").write_text(json.dumps(result,ensure_ascii=False),encoding="utf-8")
     print("Risk relationship shadow: "+json.dumps(result["counts"]))
+    print("Risk analyst coverage: "+json.dumps(dict(Counter(x["analyst_status"] for x in result["items"]))))
     print("Risk relationship reasons: "+json.dumps(dict(Counter(x["reason"] for x in result["items"]))))
     for row in result["items"][:100]:
         fields={k:row.get(k) for k in ("title","categories","relationship","subject","actor","source_hint","reason","macro_topic")}
