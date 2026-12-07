@@ -69,4 +69,20 @@ class Tests(unittest.TestCase):
     def test_identity_empty(self):
         from risk_relationship import verify_relationship
         self.assertEqual(verify_relationship(classify("Acme delays 10-Q"),{})["relationship"],"unclear")
+    def test_macro_labour(self):
+        for title in ["Überraschender Stellenabbau: USA verlieren 6.000 Jobs vor Fed-Entscheidung - aktien.news","US-Arbeitsmarkt schrumpft im November: Unerwarteter Stellenabbau","US payrolls fall in November"]:
+            with self.subTest(title=title):
+                r=classify(title)
+                self.assertEqual((r["relationship"],r["macro_topic"]),("macro","labour_market"))
+    def test_macro_other_topics(self):
+        for title,topic in [("Inflation in Deutschland steigt","inflation"),("Fed raises interest rates","interest_rates"),("Deutsche Wirtschaft schrumpft","economic_growth")]:
+            with self.subTest(title=title): self.assertEqual(classify(title)["macro_topic"],topic)
+    def test_macro_not_company(self):
+        for title in ["Acme cuts jobs in USA","Acme shares fall after Fed raises interest rates","US-Arbeitsmarkt könnte schrumpfen","US payrolls fall?"]:
+            with self.subTest(title=title): self.assertNotEqual(classify(title)["relationship"],"macro")
+    def test_macro_identity_and_baseline(self):
+        from risk_relationship import verify_relationship
+        row=annotate({"items":[{"title":"US-Arbeitsmarkt schrumpft","level":"high"}]})["items"][0]
+        r=verify_relationship(row,{})
+        self.assertEqual((r["relationship"],r["identity_status"],r["level"]),("macro","not_applicable","high"))
 if __name__=="__main__": unittest.main(verbosity=2)
