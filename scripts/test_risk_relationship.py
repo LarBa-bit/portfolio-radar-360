@@ -111,4 +111,16 @@ class Tests(unittest.TestCase):
         from risk_relationship import analyst_details
         for title in ["Analysten-Downgrade?","Kein Analysten-Downgrade – zu Recht?","Analysten-Downgrade erwartet – zu Recht?"]:
             with self.subTest(title=title): self.assertEqual(analyst_details(title)["analyst_status"],"uncertain")
+    def test_event_pairs(self):
+        from risk_relationship import possible_event_pairs
+        rows=annotate({"items":[{"title":title,"url":"https://example.com/"+str(i),"date":"2026-12-07T10:00:00+00:00"} for i,title in enumerate(["Renk-Aktie stürzt nach Analysten-Downgrade ab – zu Recht?","Renk-Aktie gibt nach Analysten-Downgrade deutlich nach – zu Recht?"])]})["items"]
+        self.assertEqual(len(possible_event_pairs(rows,{"renk":{"R"}})["pairs"]),1)
+        self.assertEqual(len(possible_event_pairs(rows,{"renk":{"R","S"}})["pairs"]),0)
+        self.assertEqual(len(possible_event_pairs(rows,{})["pairs"]),0)
+        rows[1]["date"]="2026-12-04T10:00:00+00:00"
+        self.assertEqual(len(possible_event_pairs(rows,{"renk":{"R"}})["pairs"]),0)
+    def test_event_conflicting_numbers(self):
+        from risk_relationship import possible_event_pairs
+        rows=annotate({"items":[{"title":"Acme: Kursziel gesenkt auf "+str(n)+" Euro","url":"https://example.com/"+str(n),"date":"2026-12-07T10:00:00+00:00"} for n in (50,60)]})["items"]
+        self.assertEqual(possible_event_pairs(rows,{"acme":{"A"}})["pairs"],[])
 if __name__=="__main__": unittest.main(verbosity=2)
