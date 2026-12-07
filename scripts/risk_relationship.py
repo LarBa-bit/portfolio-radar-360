@@ -25,6 +25,15 @@ REPORT_DIRECT = re.compile(r"^(?P<subject>"+NAME+r")\s+(?:delays\s+(?:its\s+)?10
 FOLLOWUP = re.compile(r"[.:]\s+(?:what went wrong|what else (?:do|don't) investors know|was ist passiert|was bedeutet das)\?\s*(?: - [^?]+)?$",re.I)
 QUALIFIER = re.compile(r"\b(?:expected|expects|fears|rumou?rs?|reportedly|erwartet|befürchtet|gerüchte|soll|would|will|if|falls)\b",re.I)
 
+
+# Explicit aggregate subjects only; a mention of rates or jobs is insufficient.
+MACRO_RULES = [
+    ("labour_market", re.compile(r"^(?:(?:überraschender|unerwarteter)\s+stellenabbau:\s*)?(?:usa|deutschland|eurozone)\s+verlieren\s+[\d.,]+\s+(?:jobs|arbeitsplätze)\b|^(?:us[- ]arbeitsmarkt|deutscher arbeitsmarkt|arbeitsmarkt der eurozone)\s+(?:schrumpft|schwächelt|stagniert)\b|^(?:us|uk|eurozone|german)\s+(?:employment|payrolls)\s+(?:falls?|declines?|shrinks?)\b",re.I)),
+    ("inflation", re.compile(r"^(?:inflation (?:in (?:den usa|deutschland|der eurozone))?|(?:us|uk|eurozone|german) inflation)\s+(?:steigt|beschleunigt sich|rises|accelerates)\b",re.I)),
+    ("interest_rates", re.compile(r"^(?:fed|ezb|ecb|bank of england)\s+(?:erhöht\s+(?:die |den )?(?:leitzins|zinsen)|raises\s+(?:its\s+)?(?:interest rates|policy rate))\b",re.I)),
+    ("economic_growth", re.compile(r"^(?:us[- ]wirtschaft|deutsche wirtschaft|wirtschaft der eurozone|(?:us|uk|german|eurozone) economy)\s+(?:schrumpft|stagniert|contracts|shrinks|stagnates)\b",re.I)),
+]
+
 def classify_relationship(title):
     result={"relationship":"unclear","subject":None,"actor":None,"reason":"no_explicit_relationship"}
     if not isinstance(title,str):
@@ -32,6 +41,9 @@ def classify_relationship(title):
     core=FOLLOWUP.sub('',title)
     if UNCERTAIN.search(core) or QUALIFIER.search(core):
         return dict(result,reason="uncertainty_or_negation")
+    for topic,pattern in MACRO_RULES:
+        if pattern.match(core):
+            return dict(result,relationship="macro",reason="explicit_macro_scope",macro_topic=topic)
     m=INDIRECT.match(title) or EXTRA_INDIRECT.match(title)
     if m:
         subject,actor=(m.group(k).strip() for k in ("subject","actor"))
@@ -97,7 +109,7 @@ def review_with_directory(data,directory,xetra,curated):
     print("Risk identity coverage: "+json.dumps(dict(Counter(row["identity_status"] for row in result["items"]))))
     print("Risk identity relationships: "+json.dumps(result["counts"]))
     for row in result["items"][:100]:
-        print("Risk identity review: "+json.dumps({k:row.get(k) for k in ("title","relationship","identity_status","subject_id","actor_id","extracted_subject","reason")},ensure_ascii=True))
+        print("Risk identity review: "+json.dumps({k:row.get(k) for k in ("title","relationship","identity_status","subject_id","actor_id","extracted_subject","reason","macro_topic")},ensure_ascii=True))
     Path("risk_identity_shadow.json").write_text(json.dumps(result,ensure_ascii=False),encoding="utf-8")
     return result
 
@@ -107,6 +119,6 @@ if __name__=="__main__":
     print("Risk relationship shadow: "+json.dumps(result["counts"]))
     print("Risk relationship reasons: "+json.dumps(dict(Counter(x["reason"] for x in result["items"]))))
     for row in result["items"][:100]:
-        fields={k:row.get(k) for k in ("title","categories","relationship","subject","actor","source_hint","reason")}
+        fields={k:row.get(k) for k in ("title","categories","relationship","subject","actor","source_hint","reason","macro_topic")}
         print("Risk relationship review: "+json.dumps(fields,ensure_ascii=True))
     print("Risk relationship review coverage: "+str(min(100,len(result["items"])))+"/"+str(len(result["items"])))
