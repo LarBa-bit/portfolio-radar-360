@@ -130,24 +130,33 @@ def possible_event_pairs(rows,index):
     """Review links only; no transitive merge or scoring changes."""
     from datetime import datetime
     from difflib import SequenceMatcher
+    article_review=[]
+    pair_reasons=Counter()
+    pair_review=[]
     def candidate(row):
+        def reject(reason,**details):
+            article_review.append(dict(title=row.get('title'),url=row.get('url'),reason=reason,**details))
+            return None
         title=row.get("title","")
         source=row.get("source","")
         if not isinstance(title,str) or not isinstance(source,str):
-            return None
+            return reject('invalid_title_or_source')
         if source and title.endswith(" - "+source):
             title=title[:-len(source)-3]
         core=re.sub(r"\s+[–—-]\s+zu recht\?$","",title,flags=re.I)
         # Only explicit leading issuer or issuer following a narrow target prefix.
         namepart=re.sub(r"^kursziel gesenkt:\s*","",core,flags=re.I)
         ids=set()
+        names=[]
         if row.get("identity_status")=="directory_match" and row.get("relationship")=="direct":
             ids.add(row["subject_id"])
         elif row.get("analyst_status")=="headline_hint":
             for m in re.finditer(r"[- ]aktie\b|:",namepart,re.I):
-                ids.update(index.get(namepart[:m.start()].strip().casefold(),set()))
+                name=namepart[:m.start()].strip().casefold()
+                names.append(name)
+                ids.update(index.get(name,set()))
         if len(ids)!=1:
-            return None
+            return reject('identity_ambiguous' if ids else 'identity_missing',names=names,matched_ids=sorted(ids))
         actions=set(row.get("analyst_actions",[]))
         if row.get("analyst_status")=="headline_hint" and actions:
             kind="analyst"
@@ -156,29 +165,37 @@ def possible_event_pairs(rows,index):
             kind="direct"
             topics=set(row.get("categories",[]))
         else:
-            return None
+            return reject('unsupported_event')
         try:
             date=datetime.fromisoformat(row["date"].replace("Z","+00:00"))
-            if date.tzinfo is None: return None
+            if date.tzinfo is None: return reject('missing_timezone')
         except (KeyError,ValueError,TypeError,AttributeError):
-            return None
+            return reject('invalid_feed_date')
         url=row.get("url")
-        if not isinstance(url,str) or not url.startswith("https://"): return None
+        if not isinstance(url,str) or not url.startswith("https://"): return reject("invalid_url")
         normalized=" ".join(re.findall(r"\w+",core.casefold()))
         numbers=set(re.findall(r"\d+(?:[.,]\d+)*",core))
+        article_review.append(dict(title=row.get('title'),url=url,reason='eligible',issuer_id=next(iter(ids)),kind=kind,topics=sorted(topics),date=date.isoformat()))
         return (next(iter(ids)),kind,topics,date,url,normalized,numbers)
     candidates=[c for row in rows if (c:=candidate(row)) is not None]
     pairs=[]
     for i,a in enumerate(candidates):
         for b in candidates[i+1:]:
-            if a[:2]!=b[:2] or a[4]==b[4] or not a[2]&b[2]: continue
-            if abs((a[3]-b[3]).total_seconds())>48*3600: continue
-            if a[6] and b[6] and a[6]!=b[6]: continue
-            if a[1]=="analyst" and any({x,y}<=a[2]|b[2] for x,y in [("upgrade","downgrade"),("target_up","target_down"),("buy","sell")]): continue
+            def reject_pair(reason,**details):
+                pair_reasons[reason]+=1
+                if len(pair_review)<100 and a[0]==b[0]:
+                    pair_review.append(dict(urls=[a[4],b[4]],issuer_id=a[0],reason=reason,**details))
+            if a[0]!=b[0]: reject_pair('different_issuer'); continue
+            if a[1]!=b[1]: reject_pair('different_kind'); continue
+            if a[4]==b[4]: reject_pair('same_url'); continue
+            if not a[2]&b[2]: reject_pair('no_shared_topic'); continue
+            if abs((a[3]-b[3]).total_seconds())>48*3600: reject_pair('date_gap',hours=round(abs((a[3]-b[3]).total_seconds())/3600,2)); continue
+            if a[6] and b[6] and a[6]!=b[6]: reject_pair('conflicting_numbers'); continue
+            if a[1]=="analyst" and any({x,y}<=a[2]|b[2] for x,y in [("upgrade","downgrade"),("target_up","target_down"),("buy","sell")]): reject_pair("conflicting_actions"); continue
             similarity=SequenceMatcher(None,a[5],b[5]).ratio()
-            if similarity<0.65: continue
+            if similarity<0.65: reject_pair('low_similarity',similarity=round(similarity,3)); continue
             pairs.append({"issuer_id":a[0],"kind":a[1],"shared_topics":sorted(a[2]&b[2]),"urls":[a[4],b[4]],"similarity":round(similarity,3),"status":"possible_same_event"})
-    return {"status":"review_only","eligible_articles":len(candidates),"pairs":pairs}
+    return {"status":"review_only","eligible_articles":len(candidates),"pairs":pairs,"article_reasons":dict(Counter(x["reason"] for x in article_review)),"article_review":article_review[:100],"pair_reasons":dict(pair_reasons),"pair_review":pair_review}
 
 def review_with_directory(data,directory,xetra,curated):
     result=annotate(data)
@@ -188,6 +205,11 @@ def review_with_directory(data,directory,xetra,curated):
     result["status"]="experimental_directory_match"
     result["event_review"]=possible_event_pairs(result["items"],index)
     print("Risk event review: "+json.dumps({"eligible_articles":result["event_review"]["eligible_articles"],"possible_pairs":len(result["event_review"]["pairs"])}))
+    for key in ("article_reasons","pair_reasons"):
+        print("Risk event "+key+": "+json.dumps(result["event_review"][key]))
+    for key in ("article_review","pair_review"):
+        for entry in result["event_review"][key]:
+            print("Risk event "+key+": "+json.dumps(entry,ensure_ascii=True))
     for pair in result["event_review"]["pairs"][:100]:
         print("Risk event pair: "+json.dumps(pair,ensure_ascii=True))
     print("Risk identity coverage: "+json.dumps(dict(Counter(row["identity_status"] for row in result["items"]))))
