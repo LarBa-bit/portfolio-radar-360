@@ -123,4 +123,19 @@ class Tests(unittest.TestCase):
         from risk_relationship import possible_event_pairs
         rows=annotate({"items":[{"title":"Acme: Kursziel gesenkt auf "+str(n)+" Euro","url":"https://example.com/"+str(n),"date":"2026-12-07T10:00:00+00:00"} for n in (50,60)]})["items"]
         self.assertEqual(possible_event_pairs(rows,{"acme":{"A"}})["pairs"],[])
+    def test_event_diagnostic_identity(self):
+        from risk_relationship import possible_event_pairs
+        rows=annotate({"items":[{"title":"Renk-Aktie nach Analysten-Downgrade","url":"https://example.com/a","date":"2026-12-07T10:00:00+00:00"}]})["items"]
+        for index,reason in [({},"identity_missing"),({"renk":{"A","B"}},"identity_ambiguous")]:
+            result=possible_event_pairs(rows,index)
+            self.assertEqual(result["article_reasons"],{reason:1})
+            self.assertEqual(result["pairs"],[])
+    def test_event_diagnostic_gap(self):
+        from risk_relationship import possible_event_pairs
+        rows=annotate({"items":[{"title":"Renk-Aktie nach Analysten-Downgrade","url":"https://example.com/"+str(i),"date":date} for i,date in enumerate(["2026-12-07T10:00:00+00:00","2026-12-04T10:00:00+00:00"])]})["items"]
+        result=possible_event_pairs(rows,{"renk":{"R"}})
+        self.assertEqual(result["article_reasons"],{"eligible":2})
+        self.assertEqual(result["pair_reasons"],{"date_gap":1})
+        self.assertEqual(result["pair_review"][0]["hours"],72)
+        self.assertEqual(result["pairs"],[])
 if __name__=="__main__": unittest.main(verbosity=2)
