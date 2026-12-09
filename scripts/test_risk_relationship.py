@@ -138,4 +138,19 @@ class Tests(unittest.TestCase):
         self.assertEqual(result["pair_reasons"],{"date_gap":1})
         self.assertEqual(result["pair_review"][0]["hours"],72)
         self.assertEqual(result["pairs"],[])
+    def test_renk_reviewed_aliases(self):
+        from risk_relationship import identity_index
+        index=identity_index([], [{"name":"RENK Group AG","isin":"DE000RENK730"}], [])
+        for name in ("renk","renk group","renk group ag"):
+            self.assertEqual(index[name],{"ISIN:DE000RENK730"})
+    def test_renk_alias_collision_preserved(self):
+        from risk_relationship import identity_index
+        index=identity_index([{"title":"RENK","ticker":"OTHER"}], [], [])
+        self.assertEqual(index["renk"],{"OTHER","ISIN:DE000RENK730"})
+    def test_renk_event_with_reviewed_alias(self):
+        from risk_relationship import identity_index, possible_event_pairs
+        rows=annotate({"items":[{"title":title,"url":"https://example.com/"+str(i),"date":"2026-12-07T10:00:00+00:00"} for i,title in enumerate(["Renk-Aktie stürzt nach Analysten-Downgrade ab – zu Recht?","Renk-Aktie gibt nach Analysten-Downgrade deutlich nach – zu Recht?"])]})["items"]
+        result=possible_event_pairs(rows,identity_index([],[],[]))
+        self.assertEqual(result["eligible_articles"],2)
+        self.assertEqual(len(result["pairs"]),1)
 if __name__=="__main__": unittest.main(verbosity=2)
