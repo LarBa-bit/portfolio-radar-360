@@ -104,6 +104,13 @@ def identity_index(directory, xetra, curated):
             add(name,ticker.strip().upper())
     for row in xetra:
         if row.get("isin"): add(row.get("name"),"ISIN:"+row["isin"])
+    # Explicit reviewed aliases tied to an ISIN, not inferred single-word names.
+    # Preserve any competing directory matches instead of overriding them.
+    reviewed = [("DE000RENK730", ("RENK", "RENK Group", "RENK Group AG"))]
+    for isin, aliases in reviewed:
+        key = "ISIN:" + isin
+        for alias in aliases:
+            add(alias, key)
     return index
 
 def verify_relationship(row,index):
