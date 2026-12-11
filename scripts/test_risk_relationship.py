@@ -218,8 +218,8 @@ class Tests(unittest.TestCase):
         self.assertEqual(result["eligible_articles"],2)
         self.assertEqual(len(result["pairs"]),1)
 
-    def test_nvidia_quarterly_reporting_delay_across_languages(self):
-        from risk_relationship import possible_event_pairs, verify_relationship
+    def nvidia_reporting_rows(self):
+        from risk_relationship import verify_relationship
 
         german = ("Nvidia verschiebt Quartalsbericht: 40 Prozent unter dem Rekordhoch - aktien.news",
                   "aktien.news", "2026-12-05T09:12:14+00:00")
@@ -233,19 +233,54 @@ class Tests(unittest.TestCase):
              "Reuters", "2026-12-04T14:19:00+00:00"),
         ]
         index = {"nvidia": {"NVDA"}}
-        for other in english:
-            with self.subTest(source=other[1]):
-                rows = annotate({"items": [
-                    {"title": title, "source": source, "date": date,
-                     "url": f"https://example.com/{i}", "categories": ["Berichtsverzögerung"]}
-                    for i, (title, source, date) in enumerate((german, other))
-                ]})["items"]
-                result = possible_event_pairs([verify_relationship(row, index) for row in rows], index)
+        rows = annotate({"items": [
+            {"title": title, "source": source, "date": date, "level": "high",
+             "url": f"https://example.com/{i}", "categories": ["Berichtsverzögerung"]}
+            for i, (title, source, date) in enumerate((german, *english))
+        ]})["items"]
+        return [verify_relationship(row, index) for row in rows], index
+
+    def test_nvidia_quarterly_reporting_delay_across_languages(self):
+        from risk_relationship import possible_event_pairs
+
+        rows, index = self.nvidia_reporting_rows()
+        for other in rows[1:]:
+            with self.subTest(source=other["source"]):
+                result = possible_event_pairs([rows[0], other], index)
                 self.assertEqual(len(result["pairs"]), 1)
                 pair = result["pairs"][0]
                 self.assertEqual(pair["headline_event"], "quarterly_report_delay")
                 self.assertEqual(pair["similarity_method"], "explicit_event")
                 self.assertLess(pair["headline_similarity"], 0.65)
+
+    def test_confirmed_nvidia_pairs_make_one_event_with_four_sources(self):
+        from risk_relationship import possible_event_pairs
+
+        rows, index = self.nvidia_reporting_rows()
+        snapshot = [dict(row) for row in rows]
+        result = possible_event_pairs(rows, index)
+        self.assertEqual(len(result["pairs"]), 6)
+        self.assertEqual(len(result["confirmed_events"]), 1)
+        event = result["confirmed_events"][0]
+        self.assertEqual((event["report_period_end"], event["status"]),
+                         ("2026-10-25", "manually_confirmed"))
+        self.assertEqual((event["source_count"], event["pair_count"]), (4, 6))
+        self.assertEqual({source["publisher"] for source in event["sources"]},
+                         {"aktien.news", "Yahoo Finance", "CNBC", "Reuters"})
+        self.assertEqual(rows, snapshot)
+
+    def test_incomplete_or_unreviewed_nvidia_groups_stay_unconfirmed(self):
+        from risk_relationship import possible_event_pairs
+
+        rows, index = self.nvidia_reporting_rows()
+        changed_title = dict(rows[0], title=rows[0]["title"].replace("40 Prozent", "41 Prozent"))
+        cases = ((rows[:-1], 3), ([changed_title, *rows[1:]], 6),
+                 ([dict(rows[0], categories=["Finanzkontrollen"]), *rows[1:]], 3))
+        for articles, pair_count in cases:
+            with self.subTest(pair_count=pair_count):
+                result = possible_event_pairs(articles, index)
+                self.assertEqual(len(result["pairs"]), pair_count)
+                self.assertEqual(result["confirmed_events"], [])
 
     def test_event_similarity_requires_the_same_explicit_action(self):
         result = self.compare_number_headlines(

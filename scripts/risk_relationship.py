@@ -3,6 +3,7 @@ import json
 import re
 from collections import Counter
 from decimal import Decimal
+from itertools import combinations
 from pathlib import Path
 
 NAME = r"[\w][\w.& -]{0,65}?"
@@ -187,6 +188,55 @@ def headline_event(core):
     return None
 
 
+# The editor-confirmed source articles from the December 2026 Nvidia filing delay.
+REVIEWED_NVIDIA_ARTICLES = (
+    ("aktien.news", "2026-12-05T09:12:14+00:00",
+     "Nvidia verschiebt Quartalsbericht: 40 Prozent unter dem Rekordhoch - aktien.news",
+     "https://www.aktien.news/videos/nvidia-verschiebt-quartalsbericht-40-prozent-unter-dem-rekordhoch"),
+    ("Yahoo Finance", "2026-12-04T23:29:19+00:00",
+     "Nvidia delays 10-Q report after revealing a breakdown in internal safeguards. What else don't investors know? - Yahoo Finance",
+     "https://uk.finance.yahoo.com/news/nvidia-delays-10-q-report-after-revealing-a-breakdown-in-internal-safeguards-what-else-dont-investors-know-232919684.html/"),
+    ("CNBC", "2026-12-04T21:50:39+00:00",
+     "Nvidia delays 10-Q report, investigates ex-sales chief for relationship with customer - CNBC",
+     "https://www.cnbc.com/2026/12/04/nvidia-says-quarterly-earnings-filing-will-be-delayed.html"),
+    ("Reuters", "2026-12-04T14:19:00+00:00",
+     "Nvidia delays 10-Q, admits management failings as scrutiny over Huang mounts - Reuters",
+     "https://www.investing.com/news/stock-market-news/nvidia-delays-10-q-admits-management-failings-as-scrutiny-over-huang-mounts-5067539"),
+)
+
+
+def confirmed_reporting_events(articles, pairs):
+    """Summarize the manually verified Nvidia event when all six links are present."""
+    feed_urls = {}
+    for article in articles:
+        if article["reason"] == "eligible" and article["issuer_id"] == "NVDA":
+            key = (article["title"], article["date"])
+            feed_urls.setdefault(key, set()).add(article["url"])
+
+    sources = []
+    for publisher, date, title, original_url in REVIEWED_NVIDIA_ARTICLES:
+        urls = feed_urls.get((title, date), set())
+        if len(urls) != 1:
+            return []
+        sources.append(dict(publisher=publisher, published_at=date, title=title,
+                            url=original_url, feed_url=next(iter(urls))))
+
+    expected_pairs = {frozenset(urls) for urls in combinations(
+        (source["feed_url"] for source in sources), 2
+    )}
+    observed_pairs = {frozenset(pair["urls"]) for pair in pairs
+                      if pair["issuer_id"] == "NVDA"
+                      and pair.get("headline_event") == "quarterly_report_delay"}
+    if len(expected_pairs) != 6 or not expected_pairs <= observed_pairs:
+        return []
+
+    return [dict(event_id="NVDA-10Q-2026-10-25", issuer_id="NVDA",
+                 headline_event="quarterly_report_delay", status="manually_confirmed",
+                 announced_on="2026-12-04", report_period_end="2026-10-25",
+                 sec_notice_url="https://www.sec.gov/Archives/edgar/data/1045810/000104581026000095/q3fy27nt10-q.htm",
+                 source_count=len(sources), pair_count=len(expected_pairs), sources=sources)]
+
+
 def possible_event_pairs(rows,index):
     """Review links only; no transitive merge or scoring changes."""
     from datetime import datetime
@@ -278,7 +328,7 @@ def possible_event_pairs(rows,index):
                 comparison.update(headline_event=a[7], headline_similarity=round(headline_similarity, 3))
             pairs.append(dict(issuer_id=a[0], kind=a[1], shared_topics=sorted(a[2] & b[2]),
                               urls=[a[4], b[4]], status="possible_same_event", **comparison))
-    return {"status":"review_only","eligible_articles":len(candidates),"pairs":pairs,"article_reasons":dict(Counter(x["reason"] for x in article_review)),"article_review":article_review[:100],"pair_reasons":dict(pair_reasons),"pair_review":pair_review}
+    return {"status":"review_only","eligible_articles":len(candidates),"pairs":pairs,"confirmed_events":confirmed_reporting_events(article_review,pairs),"article_reasons":dict(Counter(x["reason"] for x in article_review)),"article_review":article_review[:100],"pair_reasons":dict(pair_reasons),"pair_review":pair_review}
 
 def review_with_directory(data,directory,xetra,curated):
     result=annotate(data)
@@ -295,6 +345,8 @@ def review_with_directory(data,directory,xetra,curated):
             print("Risk event "+key+": "+json.dumps(entry,ensure_ascii=True))
     for pair in result["event_review"]["pairs"][:100]:
         print("Risk event pair: "+json.dumps(pair,ensure_ascii=True))
+    for event in result["event_review"]["confirmed_events"]:
+        print("Risk event confirmed: "+json.dumps(event,ensure_ascii=True))
     print("Risk identity coverage: "+json.dumps(dict(Counter(row["identity_status"] for row in result["items"]))))
     print("Risk identity relationships: "+json.dumps(result["counts"]))
     for row in result["items"][:100]:
