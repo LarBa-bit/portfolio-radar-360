@@ -217,4 +217,55 @@ class Tests(unittest.TestCase):
         result=possible_event_pairs(rows,identity_index([],[],[]))
         self.assertEqual(result["eligible_articles"],2)
         self.assertEqual(len(result["pairs"]),1)
+
+    def test_nvidia_quarterly_reporting_delay_across_languages(self):
+        from risk_relationship import possible_event_pairs, verify_relationship
+
+        german = ("Nvidia verschiebt Quartalsbericht: 40 Prozent unter dem Rekordhoch - aktien.news",
+                  "aktien.news", "2026-12-05T09:12:14+00:00")
+        english = [
+            ("Nvidia delays 10-Q report after revealing a breakdown in internal safeguards. "
+             "What else don't investors know? - Yahoo Finance",
+             "Yahoo Finance", "2026-12-04T23:29:19+00:00"),
+            ("Nvidia delays 10-Q report, investigates ex-sales chief for relationship with customer - CNBC",
+             "CNBC", "2026-12-04T21:50:39+00:00"),
+            ("Nvidia delays 10-Q, admits management failings as scrutiny over Huang mounts - Reuters",
+             "Reuters", "2026-12-04T14:19:00+00:00"),
+        ]
+        index = {"nvidia": {"NVDA"}}
+        for other in english:
+            with self.subTest(source=other[1]):
+                rows = annotate({"items": [
+                    {"title": title, "source": source, "date": date,
+                     "url": f"https://example.com/{i}", "categories": ["Berichtsverzögerung"]}
+                    for i, (title, source, date) in enumerate((german, other))
+                ]})["items"]
+                result = possible_event_pairs([verify_relationship(row, index) for row in rows], index)
+                self.assertEqual(len(result["pairs"]), 1)
+                pair = result["pairs"][0]
+                self.assertEqual(pair["headline_event"], "quarterly_report_delay")
+                self.assertEqual(pair["similarity_method"], "explicit_event")
+                self.assertLess(pair["headline_similarity"], 0.65)
+
+    def test_event_similarity_requires_the_same_explicit_action(self):
+        result = self.compare_number_headlines(
+            "Nvidia verschiebt Quartalsbericht: 40 Prozent unter dem Rekordhoch",
+            "Nvidia meldet Schwächen in den Finanzkontrollen",
+        )
+        self.assertEqual(result["pairs"], [])
+        self.assertEqual(result["pair_review"][0]["similarity_method"], "headline_text")
+
+    def test_event_similarity_falls_back_for_specified_filings(self):
+        generic_german = "Nvidia verschiebt Quartalsbericht: 40 Prozent unter dem Rekordhoch"
+        for german, english in (
+            (generic_german, "Nvidia delays 10-Q filing for Q3"),
+            (generic_german, "Nvidia delays 10-Q filing for the third quarter"),
+            (generic_german, "Nvidia delays 10-Q/A"),
+            ("Nvidia verschiebt Quartalsbericht zum zweiten Quartal", "Nvidia delays 10-Q"),
+        ):
+            with self.subTest(german=german, english=english):
+                result = self.compare_number_headlines(german, english)
+                self.assertEqual(result["pairs"], [])
+                self.assertEqual(result["pair_review"][0]["similarity_method"], "headline_text")
+
 if __name__=="__main__": unittest.main(verbosity=2)

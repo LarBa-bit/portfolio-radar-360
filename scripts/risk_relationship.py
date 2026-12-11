@@ -21,7 +21,7 @@ def valid_name(name):
     return not re.search(r"\b(?:und|and|oder|or|analyst(?:en|s)?|branche|sector|industry|markt|market)\b",name,re.I)
 
 
-REPORT_DIRECT = re.compile(r"^(?P<subject>"+NAME+r")\s+(?:delays\s+(?:its\s+)?10-q(?:\s+(?:report|filing))?|verschiebt\s+(?:den\s+|seinen\s+)?quartalsbericht|acknowledges\s+[\"“]?material weaknesses in its internal control(?: over financial reporting)?|meldet\s+schwächen\s+in\s+(?:den\s+)?finanzkontrollen)\b",re.I)
+REPORT_DIRECT = re.compile(r"^(?P<subject>"+NAME+r")\s+(?:(?P<quarterly_report_delay>delays\s+(?:its\s+)?10-q(?:\s+(?:report|filing))?|verschiebt\s+(?:den\s+|seinen\s+)?quartalsbericht)|acknowledges\s+[\"“]?material weaknesses in its internal control(?: over financial reporting)?|meldet\s+schwächen\s+in\s+(?:den\s+)?finanzkontrollen)\b",re.I)
 # Only detach an explicitly separate explanatory question after a complete assertion.
 FOLLOWUP = re.compile(r"[.:]\s+(?:what went wrong|what else (?:do|don't) investors know|was ist passiert|was bedeutet das)\?\s*(?: - [^?]+)?$",re.I)
 QUALIFIER = re.compile(r"\b(?:expected|expects|fears|rumou?rs?|reportedly|erwartet|befürchtet|gerüchte|soll|would|will|if|falls)\b",re.I)
@@ -171,6 +171,22 @@ def explicit_price_target(title):
             "value": value_text}
 
 
+# A specific reporting period or an amended filing needs more evidence to link.
+REPORT_SPECIFIER = re.compile(
+    r"\b(?:10-q\s*/\s*a|20\d{2}|q[1-4]|[1-4]q|"
+    r"[1-4]\.?\s*quartal|(?:first|second|third|fourth)[ -]quarter|"
+    r"(?:erst(?:e[snmr]?)?|zweit(?:e[snmr]?)?|dritt(?:e[snmr]?)?|viert(?:e[snmr]?)?)\s+quartal)\b",
+    re.I,
+)
+
+
+def headline_event(core):
+    match = REPORT_DIRECT.match(FOLLOWUP.sub("", core))
+    if match and match.group("quarterly_report_delay") and not REPORT_SPECIFIER.search(core):
+        return "quarterly_report_delay"
+    return None
+
+
 def possible_event_pairs(rows,index):
     """Review links only; no transitive merge or scoring changes."""
     from datetime import datetime
@@ -220,8 +236,9 @@ def possible_event_pairs(rows,index):
         if not isinstance(url,str) or not url.startswith("https://"): return reject("invalid_url")
         normalized=" ".join(re.findall(r"\w+",core.casefold()))
         target=explicit_price_target(core)
-        article_review.append(dict(title=row.get('title'),url=url,reason='eligible',issuer_id=next(iter(ids)),kind=kind,topics=sorted(topics),date=date.isoformat(),price_target=target))
-        return (next(iter(ids)),kind,topics,date,url,normalized,target)
+        event=headline_event(core) if kind=="direct" else None
+        article_review.append(dict(title=row.get('title'),url=url,reason='eligible',issuer_id=next(iter(ids)),kind=kind,topics=sorted(topics),date=date.isoformat(),price_target=target,headline_event=event))
+        return (next(iter(ids)),kind,topics,date,url,normalized,target,event)
     candidates=[c for row in rows if (c:=candidate(row)) is not None]
     pairs=[]
     for i,a in enumerate(candidates):
@@ -246,9 +263,21 @@ def possible_event_pairs(rows,index):
                 else:
                     number_comparison = "matching_targets"
             if a[1]=="analyst" and any({x,y}<=a[2]|b[2] for x,y in [("upgrade","downgrade"),("target_up","target_down"),("buy","sell")]): reject_pair("conflicting_actions"); continue
-            similarity=SequenceMatcher(None,a[5],b[5]).ratio()
-            if similarity<0.65: reject_pair('low_similarity',similarity=round(similarity,3),number_comparison=number_comparison); continue
-            pairs.append({"issuer_id":a[0],"kind":a[1],"shared_topics":sorted(a[2]&b[2]),"urls":[a[4],b[4]],"similarity":round(similarity,3),"status":"possible_same_event","number_comparison":number_comparison})
+            headline_similarity = SequenceMatcher(None, a[5], b[5]).ratio()
+            same_event_statement = a[7] is not None and a[7] == b[7]
+            similarity = 1.0 if same_event_statement else headline_similarity
+            comparison = {
+                "similarity": round(similarity, 3),
+                "similarity_method": "explicit_event" if same_event_statement else "headline_text",
+                "number_comparison": number_comparison,
+            }
+            if similarity < 0.65:
+                reject_pair("low_similarity", **comparison)
+                continue
+            if same_event_statement:
+                comparison.update(headline_event=a[7], headline_similarity=round(headline_similarity, 3))
+            pairs.append(dict(issuer_id=a[0], kind=a[1], shared_topics=sorted(a[2] & b[2]),
+                              urls=[a[4], b[4]], status="possible_same_event", **comparison))
     return {"status":"review_only","eligible_articles":len(candidates),"pairs":pairs,"article_reasons":dict(Counter(x["reason"] for x in article_review)),"article_review":article_review[:100],"pair_reasons":dict(pair_reasons),"pair_review":pair_review}
 
 def review_with_directory(data,directory,xetra,curated):
