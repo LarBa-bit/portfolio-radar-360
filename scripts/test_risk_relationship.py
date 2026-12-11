@@ -303,4 +303,82 @@ class Tests(unittest.TestCase):
                 self.assertEqual(result["pairs"], [])
                 self.assertEqual(result["pair_review"][0]["similarity_method"], "headline_text")
 
+
+    def reporting_fixtures(self):
+        # Headlines are normalized test inputs based on the filing notices and coverage.
+        return [
+            dict(title="Super Micro Computer delays its 10-Q for the period ended September 30, 2024",
+                 source="SEC EDGAR", date="2024-11-13T11:04:00Z",
+                 url="https://www.sec.gov/Archives/edgar/data/1375365/000137536524000039/smci-form12bx25nt10xqx2024.htm"),
+            dict(title="Super Micro Computer verschiebt den 10-Q-Quartalsbericht für das Quartal zum 30. September 2024",
+                 source="StreetInsider", date="2024-11-13T11:59:00Z",
+                 url="https://www.streetinsider.com/Earnings/Super%2BMicro%2BComputer%2Bstock%2Bfalls%2Bafter%2Bdelaying%2B10-Q%2Bfilling/23969603.html"),
+            dict(title="B. Riley Financial delays its quarterly report on Form 10-Q for the period ended June 30, 2024",
+                 source="SEC EDGAR", date="2024-08-12T21:15:01Z",
+                 url="https://www.sec.gov/Archives/edgar/data/1464790/000121390024067768/0001213900-24-067768-index.htm"),
+            dict(title="B. Riley Financial delays its Form 10-Q for the three months ended 2024-06-30",
+                 source="B. Riley Financial via PR Newswire", date="2024-08-12T12:30:00Z",
+                 url="https://www.prnewswire.com/news-releases/b-riley-financial-releases-preliminary-second-quarter-2024-financial-results-302219669.html"),
+        ], {"super micro computer": {"SMCI"}, "b. riley financial": {"RILY"}}
+
+    def test_reporting_groups_from_original_sources_for_multiple_issuers(self):
+        from risk_relationship import quarterly_reporting_groups
+
+        rows, index = self.reporting_fixtures()
+        groups, reasons = quarterly_reporting_groups(rows, index)
+        self.assertEqual(reasons, {})
+        self.assertEqual([(g["issuer_id"], g["report_period_end"], g["source_count"], g["pair_count"])
+                          for g in groups], [("RILY", "2024-06-30", 2, 1), ("SMCI", "2024-09-30", 2, 1)])
+        self.assertTrue(all(g["status"] == "review_only" for g in groups))
+
+    def test_reporting_groups_do_not_cross_issuers_or_report_periods(self):
+        from risk_relationship import quarterly_reporting_groups
+
+        rows, index = self.reporting_fixtures()
+        # Real separate filing delays, placed in the same time window to isolate the key check.
+        december = dict(rows[0], title=rows[0]["title"].replace("September 30", "December 31"),
+                        date="2025-02-12T11:04:00Z",
+                        url="https://www.sec.gov/Archives/edgar/data/1375365/000137536525000002/smci-form12bx25nt10xqx2024.htm")
+        riley_september = dict(rows[2], title=rows[2]["title"].replace("June 30", "September 30"),
+                              date="2025-02-12T11:04:00Z",
+                              url="https://www.sec.gov/Archives/edgar/data/1464790/000121390024097559/ea0221011-nt10q_briley.htm")
+        groups, reasons = quarterly_reporting_groups([dict(rows[1], date=december["date"]), december, riley_september], index)
+        self.assertEqual(groups, [])
+        self.assertEqual(reasons["single_source"], 3)
+
+    def test_reporting_groups_require_explicit_unambiguous_quarterly_delays(self):
+        from risk_relationship import quarterly_reporting_groups
+
+        rows, index = self.reporting_fixtures()
+        for title in (
+            "Super Micro Computer delays its 10-Q until November 13, 2024",
+            "Super Micro Computer delays its 10-Q for the quarter ended Q1 2025",
+            "Super Micro Computer delays its 10-Q for the period ended September 30, 2024, and December 31, 2024",
+            "Super Micro Computer delays its 10-Q for the period ended September 31, 2024",
+            "Super Micro Computer delays its 10-K for the period ended September 30, 2024",
+            "Super Micro Computer delays its 10-Q/A for the period ended September 30, 2024",
+            "Super Micro Computer reports internal control weaknesses for the period ended September 30, 2024",
+            "Super Micro Computer delays its 10-Q for the period ended September 30, 2024?",
+        ):
+            with self.subTest(title=title):
+                groups, _ = quarterly_reporting_groups([rows[1], dict(rows[0], title=title)], index)
+                self.assertEqual(groups, [])
+        groups, reasons = quarterly_reporting_groups(rows[:2], {"super micro computer": {"SMCI", "OTHER"}})
+        self.assertEqual(groups, [])
+        self.assertEqual(reasons["identity_not_unique"], 2)
+
+    def test_reporting_groups_require_distinct_sources_without_time_chaining(self):
+        from risk_relationship import quarterly_reporting_groups
+
+        rows, index = self.reporting_fixtures()
+        duplicate = dict(rows[1], source="sec edgar", url="https://example.com/duplicate")
+        groups, _ = quarterly_reporting_groups([rows[0], duplicate], index)
+        self.assertEqual(groups, [])
+        third = dict(rows[1], source="Another publisher", url="https://example.com/third",
+                     date="2024-11-16T11:04:00Z")
+        middle = dict(rows[1], date="2024-11-14T23:04:00Z")
+        groups, reasons = quarterly_reporting_groups([rows[0], middle, third], index)
+        self.assertEqual(groups, [])
+        self.assertEqual(reasons["group_date_span"], 1)
+
 if __name__=="__main__": unittest.main(verbosity=2)

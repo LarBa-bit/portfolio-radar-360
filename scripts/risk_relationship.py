@@ -2,6 +2,7 @@
 import json
 import re
 from collections import Counter
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from itertools import combinations
 from pathlib import Path
@@ -237,9 +238,116 @@ def confirmed_reporting_events(articles, pairs):
                  source_count=len(sources), pair_count=len(expected_pairs), sources=sources)]
 
 
+# Bind the date to the filing period, never to the publication date or deadline.
+DATED_QUARTERLY_DELAY = re.compile(
+    r"^(?P<issuer>[\w][\w.,& -]{0,80}?)\s+(?:"
+    r"delays?\s+(?:filing\s+of\s+)?(?:(?:its|the)\s+)?(?:quarterly\s+)?"
+    r"(?:report\s+on\s+(?:form\s+)?|(?:form\s+)?)10-q(?:\s+(?:report|filing))?"
+    r"\s+for\s+(?:the\s+)?(?:quarterly\s+period|period|quarter|three months)\s+end(?:ed|ing)\s+"
+    r"|verschiebt\s+(?:den\s+|seinen\s+)?"
+    r"(?:10-q(?:-quartalsbericht|-bericht)?|quartalsbericht\s+\((?:form\s+)?10-q\))"
+    r"\s+für\s+das\s+quartal\s+zum\s+)",
+    re.I,
+)
+PERIOD_DATE = re.compile(
+    r"(?:(?P<iso>\d{4}-\d{2}-\d{2})|"
+    r"(?P<month_en>[a-z]+)\s+(?P<day_en>\d{1,2}),\s*(?P<year_en>\d{4})|"
+    r"(?P<day_de>\d{1,2})\.\s*(?P<month_de>[a-zä]+)\s+(?P<year_de>\d{4}))"
+    r"(?=$|[.,:;]\s|[.!]$)",
+    re.I,
+)
+MONTHS = {
+    name: number
+    for number, names in enumerate(
+        ("january januar", "february februar", "march märz", "april", "may mai",
+         "june juni", "july juli", "august", "september", "october oktober",
+         "november", "december dezember"), start=1,
+    )
+    for name in names.split()
+}
+
+
+def period_end(text):
+    match = PERIOD_DATE.match(text)
+    if not match:
+        return None
+    # A second period or a date range leaves the scoped filing unclear.
+    if re.search(r"\b(?:period|quarter|months)\s+end(?:ed|ing)\b|\bquartal\s+zum\b"
+                 r"|^\s*[-–—]\s*\d|^[,;]\s*(?:and|or|und|oder|\d)", text[match.end():], re.I):
+        return None
+    try:
+        if match["iso"]:
+            return date.fromisoformat(match["iso"])
+        month = MONTHS[(match["month_en"] or match["month_de"]).casefold()]
+        return date(int(match["year_en"] or match["year_de"]), month,
+                    int(match["day_en"] or match["day_de"]))
+    except (KeyError, ValueError):
+        return None
+
+
+def quarterly_reporting_groups(rows, index):
+    """Report multi-source 10-Q delays with an explicit, identical period end."""
+    grouped = {}
+    reasons = Counter()
+    for row in rows:
+        title, source, url = (row.get(key) for key in ("title", "source", "url"))
+        if not isinstance(title, str):
+            continue
+        core = title.removesuffix(" - " + source) if isinstance(source, str) and source else title
+        core = FOLLOWUP.sub("", core)
+        match = DATED_QUARTERLY_DELAY.match(core)
+        if not match or UNCERTAIN.search(core) or QUALIFIER.search(core):
+            continue
+        issuer = index.get(match["issuer"].casefold(), set())
+        if len(issuer) != 1:
+            reasons["identity_not_unique"] += 1
+            continue
+        period = period_end(core[match.end():])
+        if period is None:
+            reasons["missing_or_ambiguous_period"] += 1
+            continue
+        try:
+            published = datetime.fromisoformat(row["date"].replace("Z", "+00:00"))
+        except (KeyError, ValueError, TypeError, AttributeError):
+            reasons["invalid_source_metadata"] += 1
+            continue
+        if (published.tzinfo is None or published.date() < period or not isinstance(source, str)
+                or not source.strip() or not isinstance(url, str) or not url.startswith("https://")):
+            reasons["invalid_source_metadata"] += 1
+            continue
+        grouped.setdefault((next(iter(issuer)), period), []).append((published, source, url, title))
+
+    result = []
+    for (issuer, period), reports in sorted(grouped.items()):
+        sources = []
+        publishers, urls = set(), set()
+        for published, publisher, url, title in sorted(reports):
+            name = publisher.strip().casefold()
+            if name in publishers or url in urls:
+                continue
+            publishers.add(name)
+            urls.add(url)
+            sources.append((published, dict(publisher=publisher, published_at=published.isoformat(),
+                                            title=title, url=url)))
+        if len(sources) < 2:
+            reasons["single_source"] += 1
+            continue
+        if sources[-1][0] - sources[0][0] > timedelta(hours=48):
+            reasons["group_date_span"] += 1
+            continue
+        result.append(dict(
+            event_id=f"{issuer}-10Q-{period.isoformat()}", issuer_id=issuer,
+            headline_event="quarterly_report_delay", filing_form="10-Q",
+            report_period_end=period.isoformat(), status="review_only",
+            evidence="same_issuer_form_and_explicit_period_end",
+            source_count=len(sources), pair_count=len(sources) * (len(sources) - 1) // 2,
+            sources=[source for _, source in sources],
+        ))
+    return result, dict(reasons)
+
+
 def possible_event_pairs(rows,index):
     """Review links only; no transitive merge or scoring changes."""
-    from datetime import datetime
     from difflib import SequenceMatcher
     article_review=[]
     pair_reasons=Counter()
@@ -337,6 +445,8 @@ def review_with_directory(data,directory,xetra,curated):
     result["counts"]=dict(Counter(row["relationship"] for row in result["items"]))
     result["status"]="experimental_directory_match"
     result["event_review"]=possible_event_pairs(result["items"],index)
+    groups, group_reasons = quarterly_reporting_groups(result["items"], index)
+    result["event_review"].update(reporting_groups=groups, reporting_group_reasons=group_reasons)
     print("Risk event review: "+json.dumps({"eligible_articles":result["event_review"]["eligible_articles"],"possible_pairs":len(result["event_review"]["pairs"])}))
     for key in ("article_reasons","pair_reasons"):
         print("Risk event "+key+": "+json.dumps(result["event_review"][key]))
@@ -347,6 +457,9 @@ def review_with_directory(data,directory,xetra,curated):
         print("Risk event pair: "+json.dumps(pair,ensure_ascii=True))
     for event in result["event_review"]["confirmed_events"]:
         print("Risk event confirmed: "+json.dumps(event,ensure_ascii=True))
+    print("Risk reporting group reasons: "+json.dumps(group_reasons))
+    for group in groups:
+        print("Risk reporting group: "+json.dumps(group,ensure_ascii=True))
     print("Risk identity coverage: "+json.dumps(dict(Counter(row["identity_status"] for row in result["items"]))))
     print("Risk identity relationships: "+json.dumps(result["counts"]))
     for row in result["items"][:100]:
