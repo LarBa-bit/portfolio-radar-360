@@ -122,7 +122,71 @@ class Tests(unittest.TestCase):
     def test_event_conflicting_numbers(self):
         from risk_relationship import possible_event_pairs
         rows=annotate({"items":[{"title":"Acme: Kursziel gesenkt auf "+str(n)+" Euro","url":"https://example.com/"+str(n),"date":"2026-12-07T10:00:00+00:00"} for n in (50,60)]})["items"]
-        self.assertEqual(possible_event_pairs(rows,{"acme":{"A"}})["pairs"],[])
+        result = possible_event_pairs(rows, {"acme": {"A"}})
+        self.assertEqual(result["pairs"], [])
+        self.assertEqual(result["pair_reasons"], {"conflicting_numbers": 1})
+        self.assertEqual(result["pair_review"][0]["price_targets"], [
+            {"quantity": "price_target", "currency": "EUR", "value": "50"},
+            {"quantity": "price_target", "currency": "EUR", "value": "60"},
+        ])
+
+    def compare_number_headlines(self, *titles):
+        from risk_relationship import possible_event_pairs, verify_relationship
+        index = {"nvidia": {"NVDA"}, "acme": {"A"}}
+        rows = annotate({"items": [
+            {"title": title, "url": f"https://example.com/{i}",
+             "date": "2026-12-07T10:00:00+00:00", "categories": ["reporting"]}
+            for i, title in enumerate(titles)
+        ]})["items"]
+        return possible_event_pairs([verify_relationship(row, index) for row in rows], index)
+
+    def test_event_filing_and_stock_performance(self):
+        result = self.compare_number_headlines(
+            "Nvidia meldet Schwächen in den Finanzkontrollen: 10-Q im Fokus",
+            "Nvidia meldet Schwächen in den Finanzkontrollen: Aktie fällt 40 %",
+        )
+        self.assertEqual(len(result["pairs"]), 1)
+        self.assertEqual(result["pairs"][0]["number_comparison"], "missing_explicit_target")
+
+    def test_event_matching_targets_with_other_numbers(self):
+        result = self.compare_number_headlines(
+            "Acme: Kursziel gesenkt auf 50,00 Euro, Aktie fällt 4 %",
+            "Acme: Kursziel gesenkt auf 50 EUR, Aktie fällt 6 %",
+        )
+        self.assertEqual(len(result["pairs"]), 1)
+        self.assertEqual(result["pairs"][0]["number_comparison"], "matching_targets")
+
+    def test_event_targets_in_different_currencies(self):
+        result = self.compare_number_headlines(
+            "Acme: Price target lowered to USD 50 after rating downgrade",
+            "Acme: Price target lowered to EUR 60 after rating downgrade",
+        )
+        self.assertEqual(len(result["pairs"]), 1)
+        self.assertEqual(result["pairs"][0]["number_comparison"], "different_currencies")
+
+    def test_ambiguous_prices_are_skipped(self):
+        from risk_relationship import explicit_price_target
+        for title in (
+            "Acme: Kursziel gesenkt auf 50",
+            "Acme: Analystenabstufung, Aktie bei 60 Euro",
+            "Acme: Price target lowered from $80 to $60",
+            "Acme: Price target lowered to $50–60",
+            "Acme: Price target lowered to $50 CAD",
+            "Acme: Price target lowered to USD 50 to USD 60",
+            "Acme: Price target lowered to $1,200",
+            "Acme: Price target $50, second price target $60",
+        ):
+            with self.subTest(title=title):
+                self.assertIsNone(explicit_price_target(title))
+
+    def test_noncomparable_numbers_still_require_text_similarity(self):
+        result = self.compare_number_headlines(
+            "Acme: Rating downgrade after the 2026 conference",
+            "Acme: Rating downgrade - unexpected restructuring of worldwide subsidiaries affects 441 jobs",
+        )
+        self.assertEqual(result["pairs"], [])
+        self.assertEqual(result["pair_reasons"], {"low_similarity": 1})
+        self.assertEqual(result["pair_review"][0]["number_comparison"], "missing_explicit_target")
     def test_event_diagnostic_identity(self):
         from risk_relationship import possible_event_pairs
         rows=annotate({"items":[{"title":"Renk-Aktie nach Analysten-Downgrade","url":"https://example.com/a","date":"2026-12-07T10:00:00+00:00"}]})["items"]

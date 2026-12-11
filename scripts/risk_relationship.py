@@ -2,6 +2,7 @@
 import json
 import re
 from collections import Counter
+from decimal import Decimal
 from pathlib import Path
 
 NAME = r"[\w][\w.& -]{0,65}?"
@@ -133,6 +134,43 @@ def verify_relationship(row,index):
     return dict(out,identity_status="directory_match",subject_id=ids[0],actor_id=ids[1])
 
 
+TARGET_LABEL = r"\b(?:price target|kursziel)\b"
+TARGET_AMOUNT = r"\d+(?:[.,]\d{1,2})?"
+TARGET_CURRENCY = r"(?:US\$|\$|€|£|(?:USD|EUR|Euro|GBP)\b)"
+EXPLICIT_TARGET = re.compile(
+    TARGET_LABEL
+    + r"\s*(?:(?:raised|lowered|cut|set|gesenkt|erhöht|sinkt|steigt)\s+)?"
+    + r"(?:(?:to|at|auf|bei)\s+|:\s*)?"
+    + rf"(?:(?P<prefix>{TARGET_CURRENCY})\s*(?P<prefix_amount>{TARGET_AMOUNT})"
+    + rf"|(?P<suffix_amount>{TARGET_AMOUNT})\s*(?P<suffix>{TARGET_CURRENCY}))"
+    + rf"(?![\w%$€£]|[.,]\d|\s*(?:[-–—/,]\s*|(?:to|bis|and|und)\s+)(?:\d|{TARGET_CURRENCY})"
+    + rf"|\s*(?:%|{TARGET_CURRENCY}|(?:CAD|AUD|NZD|HKD|million|billion|Mio|Mrd)\b))",
+    re.I,
+)
+TARGET_CURRENCIES = {
+    "$": "USD", "us$": "USD", "usd": "USD",
+    "€": "EUR", "eur": "EUR", "euro": "EUR",
+    "£": "GBP", "gbp": "GBP",
+}
+
+
+def explicit_price_target(title):
+    """Extract one directly stated target with an unambiguous amount."""
+    if len(re.findall(TARGET_LABEL, title, re.I)) != 1:
+        return None
+    match = EXPLICIT_TARGET.search(title)
+    if match is None:
+        return None
+    currency = match.group("prefix") or match.group("suffix")
+    amount = match.group("prefix_amount") or match.group("suffix_amount")
+    value = Decimal(amount.replace(",", "."))
+    value_text = format(value, "f")
+    if "." in value_text:
+        value_text = value_text.rstrip("0").rstrip(".")
+    return {"quantity": "price_target", "currency": TARGET_CURRENCIES[currency.casefold()],
+            "value": value_text}
+
+
 def possible_event_pairs(rows,index):
     """Review links only; no transitive merge or scoring changes."""
     from datetime import datetime
@@ -181,9 +219,9 @@ def possible_event_pairs(rows,index):
         url=row.get("url")
         if not isinstance(url,str) or not url.startswith("https://"): return reject("invalid_url")
         normalized=" ".join(re.findall(r"\w+",core.casefold()))
-        numbers=set(re.findall(r"\d+(?:[.,]\d+)*",core))
-        article_review.append(dict(title=row.get('title'),url=url,reason='eligible',issuer_id=next(iter(ids)),kind=kind,topics=sorted(topics),date=date.isoformat()))
-        return (next(iter(ids)),kind,topics,date,url,normalized,numbers)
+        target=explicit_price_target(core)
+        article_review.append(dict(title=row.get('title'),url=url,reason='eligible',issuer_id=next(iter(ids)),kind=kind,topics=sorted(topics),date=date.isoformat(),price_target=target))
+        return (next(iter(ids)),kind,topics,date,url,normalized,target)
     candidates=[c for row in rows if (c:=candidate(row)) is not None]
     pairs=[]
     for i,a in enumerate(candidates):
@@ -197,11 +235,20 @@ def possible_event_pairs(rows,index):
             if a[4]==b[4]: reject_pair('same_url'); continue
             if not a[2]&b[2]: reject_pair('no_shared_topic'); continue
             if abs((a[3]-b[3]).total_seconds())>48*3600: reject_pair('date_gap',hours=round(abs((a[3]-b[3]).total_seconds())/3600,2)); continue
-            if a[6] and b[6] and a[6]!=b[6]: reject_pair('conflicting_numbers'); continue
+            left_target, right_target = a[6], b[6]
+            number_comparison = "missing_explicit_target"
+            if left_target and right_target:
+                if left_target["currency"] != right_target["currency"]:
+                    number_comparison = "different_currencies"
+                elif left_target["value"] != right_target["value"]:
+                    reject_pair("conflicting_numbers", price_targets=[left_target, right_target])
+                    continue
+                else:
+                    number_comparison = "matching_targets"
             if a[1]=="analyst" and any({x,y}<=a[2]|b[2] for x,y in [("upgrade","downgrade"),("target_up","target_down"),("buy","sell")]): reject_pair("conflicting_actions"); continue
             similarity=SequenceMatcher(None,a[5],b[5]).ratio()
-            if similarity<0.65: reject_pair('low_similarity',similarity=round(similarity,3)); continue
-            pairs.append({"issuer_id":a[0],"kind":a[1],"shared_topics":sorted(a[2]&b[2]),"urls":[a[4],b[4]],"similarity":round(similarity,3),"status":"possible_same_event"})
+            if similarity<0.65: reject_pair('low_similarity',similarity=round(similarity,3),number_comparison=number_comparison); continue
+            pairs.append({"issuer_id":a[0],"kind":a[1],"shared_topics":sorted(a[2]&b[2]),"urls":[a[4],b[4]],"similarity":round(similarity,3),"status":"possible_same_event","number_comparison":number_comparison})
     return {"status":"review_only","eligible_articles":len(candidates),"pairs":pairs,"article_reasons":dict(Counter(x["reason"] for x in article_review)),"article_review":article_review[:100],"pair_reasons":dict(pair_reasons),"pair_review":pair_review}
 
 def review_with_directory(data,directory,xetra,curated):
