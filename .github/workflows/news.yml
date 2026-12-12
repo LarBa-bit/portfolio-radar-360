@@ -94,6 +94,10 @@ jobs:
         with:
           path: history/company_directory.json
           key: company-directory-v1-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Test GLEIF coverage probe
+        run: python3 scripts/test_gleif_probe.py
+      - name: Probe GLEIF coverage
+        run: python3 scripts/gleif_probe.py
       - name: Test SEC filings
         run: python3 scripts/filings.py --self-test
       - name: Restore SEC filing metadata
