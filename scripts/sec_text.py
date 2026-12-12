@@ -168,7 +168,7 @@ def main():
             row["text_analysis"]=saved[url]
     for row in targets:
         url=row["url"]
-        if url in saved or url in skipped_large or attempts>=20 or not agent:
+        if url in saved or url in skipped_large or attempts>=20 or not agent or data.get('access_blocked') or row.get('cached_metadata'):
             continue
         match=re.fullmatch(r"https://www\.sec\.gov/Archives/edgar/data/(\d+)/\d{18}/(\d{10}-\d{2}-\d{6})-index\.htm",url)
         if not match:
