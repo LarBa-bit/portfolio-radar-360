@@ -16,5 +16,7 @@ jobs:
         run: python3 scripts/test_gleif_bulk_probe.py
       - name: Fetch Golden Copy metadata
         run: python3 scripts/gleif_bulk_probe.py
+      - name: Build international ISIN mapping
+        run: python3 scripts/gleif_search_mapping.py
       - name: Download and inspect Golden Copy
         run: python3 scripts/gleif_bulk_download.py
