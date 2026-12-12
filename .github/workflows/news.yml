@@ -79,8 +79,21 @@ jobs:
         run: python3 scripts/test_xetra_directory.py
       - name: Test company directory
         run: python3 scripts/test_company_directory.py
+      - name: Restore company directory
+        uses: actions/cache/restore@v5
+        with:
+          path: history/company_directory.json
+          key: company-directory-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            company-directory-v1-
       - name: Build internal company directory
         run: python3 scripts/company_directory.py
+      - name: Save company directory
+        if: ${{ hashFiles('history/company_directory.json') != '' }}
+        uses: actions/cache/save@v5
+        with:
+          path: history/company_directory.json
+          key: company-directory-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Test SEC filings
         run: python3 scripts/filings.py --self-test
       - name: Restore SEC filing metadata
