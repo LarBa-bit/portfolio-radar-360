@@ -53,7 +53,13 @@ async function loadInsider(target,metric,priorityTarget,personal=false){
   const data=await response.json();
   if(!Array.isArray(data.items))throw Error('Ungültige Daten');
   const seen=new Set();
-  const watched=x=>stocks.some(s=>typeof s==='string'&&(matches(String(x.company||''),s)||String(x.ticker||'').trim().toUpperCase()===s.trim().toUpperCase()));
+  const evidence=x=>{
+   const isin=validWatchIsin(x.isin)?String(x.isin).trim().toUpperCase():'';
+   const exact=[],named=[];
+   for(const s of stocks){if(typeof s!=='string')continue;const id=watchIsin(s);if(id&&isin){if(id===isin)exact.push(s);continue}if(matches(String(x.company||''),s)||String(x.ticker||'').trim().toUpperCase()===s.trim().toUpperCase())named.push(s)}
+   return {exact,named};
+  };
+  const watched=x=>{const m=evidence(x);return Boolean(m.exact.length||m.named.length)};
   const validRows=data.items.filter(x=>{
    if(!x||!['P','S'].includes(x.kind))return false;
    const accession=String(x.url||'').match(/\d{10}-\d{2}-\d{6}/)?.[0]||x.url;
@@ -73,12 +79,12 @@ async function loadInsider(target,metric,priorityTarget,personal=false){
   if(metric)metric.textContent=errors.length?'—':String(rows.length);
   target.replaceChildren();
   const info=document.createElement('p');
-  info.textContent='SEC Form 4 · Datenstand: '+new Date(data.updated).toLocaleString('de-DE')+' · '+rows.length+' unterschiedliche Datensätze'+(errors.length?' · Teilabruf oder Abruf fehlgeschlagen':'');
-  target.append(info);
+  info.textContent='SEC Form 4 · Verarbeitung: '+new Date(data.updated).toLocaleString('de-DE')+' · '+rows.length+' unterschiedliche Datensätze'+(errors.length?' · Teilabruf oder Abruf fehlgeschlagen':'');
+  target.append(info);if(errors.length){const warning=document.createElement('p');warning.className='watch';warning.textContent='Abruf eingeschränkt: Angezeigte Datensätze können aus früheren Abrufen stammen. Verarbeitungszeit ist kein Nachweis eines frischen SEC-Abrufs.';target.append(warning)}
   const note=document.createElement('p');note.className='muted';
   note.textContent='Gesammelte SEC-Stichproben der letzten 30 Kalendertage; Aufbau ab Aktivierung, nicht vollständig. P/S bezeichnet gemeldete Käufe/Verkäufe. Identische Datensätze werden zusammengefasst. Werte = Aktienanzahl × gemeldeter Stückpreis; Großgeschäft ab 100.000 USD. Beträge sind keine Anlageempfehlung.';
   target.append(note);
-  if(personal){const p=document.createElement('p');p.className='muted';p.textContent='Nur Treffer zur lokalen Watchlist anhand von Namen oder Ticker. Fehlende Treffer bedeuten nicht, dass keine Insidergeschäfte stattgefunden haben.';target.append(p)}
+  if(personal){const p=document.createElement('p');p.className='muted';p.textContent='Lokaler Watchlist-Abgleich: ISIN hat Vorrang, Namen und Ticker sind ungeprüfte Hinweise. Fehlende Treffer bedeuten nicht, dass keine Insidergeschäfte stattgefunden haben.';target.append(p)}
   const metrics=document.createElement('div');metrics.className='metrics';
   for(const [label,count] of [['Käufe',rows.filter(x=>x.kind==='P').length],['Verkäufe',rows.filter(x=>x.kind==='S').length],['Großgeschäfte',rows.filter(large).length]]){
    const m=document.createElement('div'),b=document.createElement('b'),t=document.createElement('span');
@@ -117,7 +123,7 @@ async function loadInsider(target,metric,priorityTarget,personal=false){
     const g=groups.get(key);g.items.push(x);if(owner&&!owner.includes(';'))g.owners.add(normalize(owner));
    }
    const signals=[...groups.values()].map(g=>{
-    const watched=stocks.some(s=>typeof s==='string'&&(matches(String(g.company||''),s)||g.ticker.toLowerCase()===s.toLowerCase()));
+    const watched=g.items.some(x=>{const m=evidence(x);return Boolean(m.exact.length||m.named.length)});
     const cluster=g.owners.size>=2;
     const level=cluster?(g.kind==='P'?2:watched?4:3):1;
     return {...g,level,watched,total:g.items.reduce((a,x)=>a+value(x),0)};
@@ -165,7 +171,7 @@ async function loadInsider(target,metric,priorityTarget,personal=false){
    const minDate=cutoff.toISOString().slice(0,10);
    for(let i=selected.length-1;i>=0;i--)if(String(selected[i].date||'')<minDate)selected.splice(i,1);
    const counts=[selected.filter(x=>x.kind==='P').length,selected.filter(x=>x.kind==='S').length,selected.filter(large).length];
-   counts.forEach((count,i)=>metrics.children[i].firstChild.textContent=String(count));
+   counts.forEach((count,i)=>metrics.children[i].firstChild.textContent=errors.length&&!selected.length?'—':String(count));
    renderPriority(selected,priority);
    renderClusters(selected);
    selected.sort((a,b)=>sort.value==='value'?((value(b)??-1)-(value(a)??-1)):String(b.date||'').localeCompare(String(a.date||'')));
@@ -176,6 +182,7 @@ async function loadInsider(target,metric,priorityTarget,personal=false){
     n.textContent=String(x.company||'')+' ('+String(x.ticker||'')+')';
     meta.textContent=[x.owner,x.role,x.date,x.shares+' Aktien',x.price+' USD'].join(' · ');
     a.append(tag,n,meta);
+    const wm=evidence(x);if(wm.exact.length||wm.named.length){const hint=document.createElement('small');hint.className='muted';hint.textContent=[wm.exact.length?'ISIN-Treffer: '+wm.exact.join(', '):'',wm.named.length?'Ungeprüfter Namens- oder Tickertreffer: '+wm.named.join(', '):''].filter(Boolean).join(' · ');a.append(hint)}
     const amount=document.createElement('span');amount.textContent=value(x)===null?'Wert unbekannt':money.format(value(x));amount.className='signal '+(large(x)?'watch':'neutral');a.append(amount);
     if(large(x)){const flag=document.createElement('span');flag.className='signal watch';flag.textContent=x.kind==='P'?'Großkauf':'Großverkauf';a.append(flag)}
     try{const u=new URL(x.url);if(u.protocol==='https:'&&u.hostname==='www.sec.gov')a.append(link('SEC-Original',u.href))}catch{}
