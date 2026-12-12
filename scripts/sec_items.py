@@ -64,7 +64,7 @@ def main():
             row["events"] = saved[url]
     for row in targets:
         url = row["url"]
-        if url in saved or not agent or attempts >= 60:
+        if url in saved or not agent or data.get('access_blocked') or row.get('cached_metadata') or attempts >= 60:
             continue
         if not re.fullmatch(r"https://www\.sec\.gov/Archives/edgar/data/\d+/\d{18}/\d{10}-\d{2}-\d{6}-index\.htm", url):
             continue
