@@ -383,10 +383,16 @@ async function loadFilings(target,personal=false){
  try{
   const res=await fetch('filings.json',{cache:'no-store'});if(!res.ok)throw Error('HTTP '+res.status);
   const data=await res.json();if(!Array.isArray(data.items))throw Error('Invalid data');
-  const items=personal?data.items.filter(x=>x&&stocks.some(s=>typeof s==='string'&&matches(String(x.company||''),s))):data.items;
+  const evidence=x=>{
+   const isin=validWatchIsin(x.isin)?String(x.isin).trim().toUpperCase():'';
+   const exact=[],named=[];
+   for(const s of stocks){if(typeof s!=='string')continue;const id=watchIsin(s);if(id&&isin){if(id===isin)exact.push(s);continue}if(matches(String(x.company||''),s))named.push(s)}
+   return {exact,named};
+  };
+  const items=data.items.filter(x=>x&&(!personal||(()=>{const m=evidence(x);return Boolean(m.exact.length||m.named.length)})()));
   root.replaceChildren();
-  if(personal)root.append(el('p','Nur Namensübereinstimmungen mit deiner lokalen Watchlist. Treffer können fehlen; Abrufstatistiken beziehen sich auf den Gesamtmarkt.'));
-  root.append(el('p',items.length+' Einreichungen · '+data.successful_indexes+' Tagesindizes · Stand: '+new Date(data.updated).toLocaleString('de-DE')));
+  if(personal)root.append(el('p','Lokaler Watchlist-Abgleich: ISIN hat Vorrang. Namenstreffer sind ungeprüft. Treffer können fehlen; Abrufstatistiken beziehen sich auf den Gesamtmarkt.'));
+  root.append(el('p',items.length+' erfasste Einreichungen'+(personal?' · '+items.filter(x=>evidence(x).exact.length).length+' ISIN-Treffer':'')+' · '+data.successful_indexes+' Tagesindizes · Verarbeitung: '+new Date(data.updated).toLocaleString('de-DE')));
   root.append(el('p','8-K-Kategorien und regelbasierte Textbelege aus ausgewählten Hauptberichten und EX-99-Anhängen; keine Anlagebewertung. Tagesindizes können verzögert verfügbar sein.'));
   if(data.retrieval_status&&data.retrieval_status!=='ok'){const warning=el('p',data.retrieval_status==='unavailable'?'⚠ SEC-Datenabruf nicht verfügbar. Keine Aussage über fehlende Meldungen möglich.':'⚠ SEC-Datenabruf unvollständig.');warning.style.color='#ffbd75';root.append(warning);if(data.cached_count)root.append(el('p',data.cached_count+' gespeicherte Meldungen im Gesamtmarkt; letzter erfolgreicher Indexabruf: '+(data.last_success?new Date(data.last_success).toLocaleString('de-DE'):'unbekannt')))}
   if(data.errors?.length)root.append(el('p','Teilabruf / fehlende Tagesindizes: '+data.errors.join(', ')));
@@ -406,7 +412,7 @@ async function loadFilings(target,personal=false){
    count.textContent=Math.min(limit,rows.length)+' von '+rows.length+' Meldungen';list.replaceChildren();
    if(!rows.length)list.append(el('p','Keine passenden Meldungen in den erfassten SEC-Daten. Bei Abrufproblemen ist der Bestand unvollständig.'));
    for(const x of rows.slice(0,limit)){
-    const a=el('article');a.append(el('strong',x.company),el('span',x.form+' · '+x.date),el('small','SEC EDGAR · CIK '+x.cik));if(x.cached_metadata)a.append(el('small','⚠ Gespeicherter Datenstand – aktuell nicht erneut abgerufen'));
+    const a=el('article');a.append(el('strong',x.company),el('span',x.form+' · '+x.date),el('small','SEC EDGAR · CIK '+x.cik));if(personal){const m=evidence(x);if(m.exact.length)a.append(el('small','ISIN-Treffer: '+m.exact.join(', ')));if(m.named.length)a.append(el('small','Ungeprüfter Namenstreffer: '+m.named.join(', ')))}if(x.cached_metadata)a.append(el('small','⚠ Gespeicherter Datenstand – aktuell nicht erneut abgerufen'));
     try{const u=new URL(x.url);if(u.protocol==='https:'&&u.hostname==='www.sec.gov')a.append(link('Originalmeldung',u.href))}catch{}
     if(x.events?.length){const labels=el('small',x.events.map(e=>e.code+' · '+e.label+(e.level==='risiko'?' [Risikohinweis]':'')).join(' | '));a.append(labels)}else if(x.form?.split('/')[0]==='8-K')a.append(el('small','Noch nicht kategorisiert'));
     if(x.text_skip)a.append(el('small',x.text_skip));
