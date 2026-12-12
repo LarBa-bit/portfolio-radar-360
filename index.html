@@ -364,6 +364,7 @@ async function loadFilings(target,personal=false){
   if(personal)root.append(el('p','Nur Namensübereinstimmungen mit deiner lokalen Watchlist. Treffer können fehlen; Abrufstatistiken beziehen sich auf den Gesamtmarkt.'));
   root.append(el('p',items.length+' Einreichungen · '+data.successful_indexes+' Tagesindizes · Stand: '+new Date(data.updated).toLocaleString('de-DE')));
   root.append(el('p','8-K-Kategorien und regelbasierte Textbelege aus ausgewählten Hauptberichten und EX-99-Anhängen; keine Anlagebewertung. Tagesindizes können verzögert verfügbar sein.'));
+  if(data.retrieval_status&&data.retrieval_status!=='ok'){const warning=el('p',data.retrieval_status==='unavailable'?'⚠ SEC-Datenabruf nicht verfügbar. Keine Aussage über fehlende Meldungen möglich.':'⚠ SEC-Datenabruf unvollständig.');warning.style.color='#ffbd75';root.append(warning);if(data.cached_count)root.append(el('p',data.cached_count+' gespeicherte Meldungen im Gesamtmarkt; letzter erfolgreicher Indexabruf: '+(data.last_success?new Date(data.last_success).toLocaleString('de-DE'):'unbekannt')))}
   if(data.errors?.length)root.append(el('p','Teilabruf / fehlende Tagesindizes: '+data.errors.join(', ')));
   if(data.event_analysis){const a=data.event_analysis;root.append(el('p',a.classified+' von '+a.eligible+' 8-K-Meldungen kategorisiert · '+a.requests+' neue Abrufe · '+a.errors.length+' Abruffehler'));}
   if(data.duplicate_coverage)root.append(el('p',data.duplicate_coverage.possible_links+' mögliche SEC-/Nachrichten-Duplikatverknüpfungen (Prüfbedarf)'));
@@ -379,9 +380,9 @@ async function loadFilings(target,personal=false){
    const q=query.value.trim().toLowerCase();
    const rows=items.filter(x=>(form.value==='Alle Formulare'||x.form?.split('/')[0]===form.value)&&(!q||String(x.company).toLowerCase().includes(q)||String(x.cik).includes(q))&&(event.value==='Alle Ereignisse'||(event.value==='Mit Anhang-Textbelegen'&&x.text_analysis?.hints?.some(h=>h.document?.startsWith('EX-99')))||(event.value==='Mit Textbelegen'&&x.text_analysis?.hints?.length)||(event.value==='Kategorisiert'&&x.events?.length)||(event.value==='Risikohinweise'&&x.events?.some(e=>e.level==='risiko'))||(event.value==='Prüfbedarf'&&x.events?.some(e=>e.level==='prüfen'))));
    count.textContent=Math.min(limit,rows.length)+' von '+rows.length+' Meldungen';list.replaceChildren();
-   if(!rows.length)list.append(el('p','Keine passenden Meldungen in den erfassten SEC-Daten.'));
+   if(!rows.length)list.append(el('p','Keine passenden Meldungen in den erfassten SEC-Daten. Bei Abrufproblemen ist der Bestand unvollständig.'));
    for(const x of rows.slice(0,limit)){
-    const a=el('article');a.append(el('strong',x.company),el('span',x.form+' · '+x.date),el('small','SEC EDGAR · CIK '+x.cik));
+    const a=el('article');a.append(el('strong',x.company),el('span',x.form+' · '+x.date),el('small','SEC EDGAR · CIK '+x.cik));if(x.cached_metadata)a.append(el('small','⚠ Gespeicherter Datenstand – aktuell nicht erneut abgerufen'));
     try{const u=new URL(x.url);if(u.protocol==='https:'&&u.hostname==='www.sec.gov')a.append(link('Originalmeldung',u.href))}catch{}
     if(x.events?.length){const labels=el('small',x.events.map(e=>e.code+' · '+e.label+(e.level==='risiko'?' [Risikohinweis]':'')).join(' | '));a.append(labels)}else if(x.form?.split('/')[0]==='8-K')a.append(el('small','Noch nicht kategorisiert'));
     if(x.text_skip)a.append(el('small',x.text_skip));
