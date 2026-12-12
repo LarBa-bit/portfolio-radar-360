@@ -77,6 +77,10 @@ jobs:
         run: python3 scripts/test_company_identity.py
       - name: Test Xetra directory
         run: python3 scripts/test_xetra_directory.py
+      - name: Test company directory
+        run: python3 scripts/test_company_directory.py
+      - name: Build internal company directory
+        run: python3 scripts/company_directory.py
       - name: Test SEC filings
         run: python3 scripts/filings.py --self-test
       - name: Restore SEC filing metadata
