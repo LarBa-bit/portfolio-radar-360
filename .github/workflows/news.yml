@@ -98,6 +98,23 @@ jobs:
         run: python3 scripts/test_gleif_probe.py
       - name: Probe GLEIF coverage
         run: python3 scripts/gleif_probe.py
+      - name: Test company master
+        run: python3 scripts/test_company_master.py
+      - name: Restore GLEIF mapping
+        uses: actions/cache/restore@v5
+        with:
+          path: history/gleif_mapping.json
+          key: gleif-mapping-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            gleif-mapping-v1-
+      - name: Build internal company master
+        run: python3 scripts/company_master.py
+      - name: Save GLEIF mapping
+        if: ${{ hashFiles('history/gleif_mapping.json') != '' }}
+        uses: actions/cache/save@v5
+        with:
+          path: history/gleif_mapping.json
+          key: gleif-mapping-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Test SEC filings
         run: python3 scripts/filings.py --self-test
       - name: Restore SEC filing metadata
