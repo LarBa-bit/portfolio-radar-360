@@ -88,6 +88,10 @@ jobs:
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: python3 scripts/filings.py
+      - name: Diagnose SEC access
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: python3 scripts/sec_diagnostics.py
       - name: Save SEC filing metadata
         uses: actions/cache/save@v5
         with:
