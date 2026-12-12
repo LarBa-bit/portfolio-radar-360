@@ -73,6 +73,16 @@ def fetch_index(url, agent):
         raise ValueError("No index records recognized")
     return rows
 
+def retain_metadata(rows, previous, now, incomplete):
+    cutoff = (now.date() - timedelta(days=7)).isoformat()
+    today = now.date().isoformat()
+    merged = dict(rows)
+    if incomplete:
+        for row in previous.get("items", []):
+            if cutoff <= row["date"] < today and row["url"] not in merged:
+                merged[row["url"]] = dict(row, cached_metadata=True)
+    return sorted(merged.values(), key=lambda r: (r["date"], r["url"]), reverse=True)
+
 def main():
     now = datetime.now(timezone.utc)
     errors, rows, successful = [], {}, 0
@@ -120,13 +130,27 @@ def main():
                 except HTTPError as exc:
                     errors.append(f"Quarter {year}/{quarter}: HTTP {exc.code}")
                     if exc.code in (403, 429):
+                        blocked = True
                         break
                 except Exception as exc:
                     errors.append(f"Quarter {year}/{quarter}: {type(exc).__name__}: {exc}")
                 time.sleep(0.3)
-    items = sorted(rows.values(), key=lambda r: (r["date"], r["url"]), reverse=True)
+    cache = Path("history/filings_metadata.json")
+    try:
+        previous = json.loads(cache.read_text(encoding="utf-8"))
+        if not isinstance(previous, dict) or not isinstance(previous.get("items"), list):
+            previous = {}
+    except (OSError, ValueError):
+        previous = {}
+    items = retain_metadata(rows, previous, now, bool(errors))
+    cached_count = sum(bool(x.get("cached_metadata")) for x in items)
+    last_success = now.isoformat() if successful or fallback_indexes else previous.get("last_success")
+    cache.parent.mkdir(exist_ok=True)
+    cache.write_text(json.dumps({"items": items, "last_success": last_success}, ensure_ascii=False), encoding="utf-8")
     result = {"updated": now.isoformat(), "window_days": 7, "successful_indexes": successful,
-              "errors": errors, "fallback_indexes": fallback_indexes, "items": items}
+              "errors": errors, "fallback_indexes": fallback_indexes, "items": items,
+              "cached_count": cached_count, "last_success": last_success, "access_blocked": blocked,
+              "retrieval_status": "partial" if errors and (successful or fallback_indexes) else "unavailable" if errors else "ok"}
     Path("filings.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     print("SEC filings: " + json.dumps({"items": len(items), "successful_indexes": successful, "fallback_indexes": fallback_indexes, "errors": errors}))
 
@@ -156,7 +180,12 @@ def self_test():
     diag = {}
     parse_index(sample.replace("2026-12-04", "bad"), diag)
     assert diag["counts"]["invalid_date"] == 1
-    print("SEC filings self-test: 15 checks passed")
+    now = datetime(2026, 12, 5, tzinfo=timezone.utc)
+    assert retain_metadata({}, {"items":[row]}, now, True)[0]["cached_metadata"]
+    assert retain_metadata({}, {"items":[row]}, now, False) == []
+    assert retain_metadata({row["url"]:row}, {"items":[row]}, now, True) == [row]
+    assert retain_metadata({}, {"items":[dict(row,date="2026-11-20")]}, now, True) == []
+    print("SEC filings self-test: 19 checks passed")
 
 if __name__ == "__main__":
     self_test() if "--self-test" in sys.argv else main()
