@@ -5,6 +5,8 @@ import json
 import time
 import zipfile
 import tempfile
+import sqlite3
+from gleif_search_join import join_issuers
 from pathlib import Path
 from urllib.request import urlopen
 from urllib.parse import urlparse
@@ -47,15 +49,21 @@ def main():
                 if missing:
                     raise ValueError("Required columns missing")
                 rows=valid=0
-                for row in reader:
-                    rows+=1
-                    if row["LEI"] and row["Entity.LegalName"]:
-                        valid+=1
+                def counted():
+                    nonlocal rows,valid
+                    for row in reader:
+                        rows+=1
+                        if row["LEI"] and row["Entity.LegalName"]:
+                            valid+=1
+                        yield row
+                with sqlite3.connect("gleif_search.sqlite") as db:
+                    coverage=join_issuers(db,counted())
                 if rows!=meta["record_count"]:
                     raise ValueError("Record count mismatch")
             result={"rows":rows,"valid_rows":valid,"compressed_bytes":count,
                     "expanded_bytes":members[0].file_size,"download_seconds":round(downloaded-start,2),
                     "total_seconds":round(time.monotonic()-start,2)}
+        print("International search coverage: "+json.dumps({**coverage,"database_bytes":Path("gleif_search.sqlite").stat().st_size}))
         print("Golden Copy pilot: "+json.dumps(result))
         Path("gleif_bulk_report.json").write_text(json.dumps(result),encoding="utf-8")
 
