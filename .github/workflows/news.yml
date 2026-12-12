@@ -109,6 +109,8 @@ jobs:
             gleif-entities-v1-
       - name: Probe GLEIF entity records
         run: python3 scripts/gleif_entities.py
+      - name: Probe GLEIF bulk metadata
+        run: python3 scripts/gleif_bulk_probe.py
       - name: Save GLEIF entity cache
         if: ${{ hashFiles('history/gleif_entities.json') != '' }}
         uses: actions/cache/save@v5
