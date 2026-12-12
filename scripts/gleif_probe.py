@@ -8,7 +8,7 @@ from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.request import urlopen
 
-def summarize(stream, wanted):
+def summarize(stream, wanted, mapping=None):
     reader = csv.DictReader(stream)
     fields = {f.strip().upper(): f for f in (reader.fieldnames or [])}
     if not {"ISIN", "LEI"} <= fields.keys():
@@ -24,6 +24,8 @@ def summarize(stream, wanted):
     if not count:
         raise ValueError("Empty mapping")
     unique = {k:next(iter(v)) for k,v in matches.items() if len(v)==1}
+    if mapping is not None:
+        mapping.update(unique)
     return {"total":len(wanted), "matched":len(unique),
             "ambiguous":sum(len(v)>1 for v in matches.values()),
             "missing":len(wanted-matches.keys()),
@@ -32,6 +34,7 @@ def summarize(stream, wanted):
 
 def main():
     result = {"status":"unavailable"}
+    mapping = {}
     try:
         directory = json.loads(Path("company_directory.json").read_text())
         wanted = {r["isin"] for r in directory["securities"]}
@@ -49,10 +52,11 @@ def main():
             if len(files)!=1 or files[0].file_size>1000000000:
                 raise ValueError("Unexpected archive")
             with archive.open(files[0]) as member:
-                result.update(summarize(io.TextIOWrapper(member,encoding="utf-8-sig"),wanted))
+                result.update(summarize(io.TextIOWrapper(member,encoding="utf-8-sig"),wanted,mapping))
         result.update(status="ok",directory_status=directory["status"])
     except Exception as exc:
         result.update(status="unavailable",error=str(exc)[:200])
+    Path("gleif_candidate.json").write_text(json.dumps({**result,"mapping":mapping if result["status"]=="ok" else {}}),encoding="utf-8")
     Path("gleif_probe.json").write_text(json.dumps(result),encoding="utf-8")
     print("GLEIF probe: "+json.dumps(result))
 
