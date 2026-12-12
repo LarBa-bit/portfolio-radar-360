@@ -10,7 +10,7 @@ def parse(payload):
     data = payload["data"]
     if data["type"] != "lei2":
         raise ValueError("Unexpected dataset")
-    f = data["file"]["csv"]
+    f = data["full_file"]["csv"]
     if f["format"] != "csv" or f["record_count"] <= 0 or f["size"] <= 0:
         raise ValueError("Invalid CSV metadata")
     u = urlparse(f["url"])
