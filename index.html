@@ -485,14 +485,14 @@ function shortChart(group){
 
 function shortWatchMatch(row){
  const norm=v=>String(v||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
- const isin=String(row.isin||'').toUpperCase();
+ const isin=String(row.isin||'').trim().toUpperCase();
  const names=[row.company,...(Array.isArray(row.company_names)?row.company_names:[])].map(norm).filter(Boolean);
  for(const entry of stocks){
   if(typeof entry!=='string')continue;
-  const key=norm(entry);
-  if(/^[a-z]{2}[a-z0-9]{9}[0-9]$/.test(key)&&key.toUpperCase()===isin)return 'ISIN';
+  const id=watchIsin(entry);
+  if(id&&id===isin)return 'ISIN';
  }
- if(stocks.some(entry=>typeof entry==='string'&&names.includes(norm(entry))))return 'Namensgleichheit – Identität prüfen';
+ if(stocks.some(entry=>typeof entry==='string'&&!watchIsin(entry)&&names.includes(norm(entry))))return 'Namensgleichheit – Identität prüfen';
  return '';
 }
 async function loadShortWatchCount(target){
@@ -500,7 +500,7 @@ async function loadShortWatchCount(target){
   const res=await fetch('short_public.json',{cache:'no-store'});if(!res.ok)throw Error('HTTP');
   const data=await res.json();
   if(data.schema_version!==1||!Array.isArray(data.companies))throw Error('schema');
-  if(data.status==='awaiting_approved_sources'){target.textContent='—';target.title='Keine freigegebene Datenquelle';return}
+  if(data.status!=='active'){target.textContent='—';target.title='Keine aktiven Quelldaten';return}
   target.textContent=String(new Set(data.companies.filter(x=>x.public_holders>0&&shortWatchMatch(x)==='ISIN').map(x=>x.isin)).size);
   target.title='Nur exakte ISIN-Treffer mit öffentlichen Positionen';
  }catch{target.textContent='—';target.title='Daten nicht verfügbar'}
@@ -567,15 +567,16 @@ async function loadShort(target,personal=false){
   const res=await fetch('short_public.json',{cache:'no-store'});if(!res.ok)throw Error('HTTP');
   const data=await res.json();if(data.schema_version!==1||!Array.isArray(data.companies))throw Error('schema');
   const rows=data.status==='awaiting_approved_sources'?[]:data.companies.filter(x=>!personal||Boolean(shortWatchMatch(x)));
+  const metricRows=personal?rows.filter(x=>shortWatchMatch(x)==='ISIN'):rows;
   const priorityFor=x=>{const matches=(Array.isArray(data.priorities)?data.priorities:[]).filter(p=>p.source===x.source&&p.isin===x.isin);return matches.length===1&&Object.hasOwn(shortPriorityLabels,matches[0].level)?matches[0]:null};
   const fmt=(v,suffix=' %')=>v==null||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:4})+suffix;
   root.replaceChildren();
   if(data.status==='awaiting_approved_sources')root.append(el('p','Noch keine freigegebene Datenquelle angeschlossen. Es werden keine Leerverkaufsdaten abgerufen.','watch'));
   root.append(el('p','Zuletzt öffentlich gemeldete Netto-Leerverkaufspositionen je Anbieter, nicht die gesamte aktuelle Leerverkaufsquote. Keine Handelssignale.','muted'));
   const metrics=el('div',undefined,'metrics');
-  const sum=k=>rows.reduce((n,x)=>n+(Number(x[k])||0),0);
-  for(const [label,value] of [['Unternehmen (ISIN)',new Set(rows.map(x=>x.isin)).size],['Positionsmeldungen je Anbieter',sum('public_holders')],['Letzte Änderung: erhöht',sum('increased')],['Letzte Änderung: reduziert',sum('decreased')]]){
-   const m=el('div',undefined,'metric');m.append(el('b',String(value)),el('span',label));metrics.append(m);
+  const sum=k=>metricRows.reduce((n,x)=>n+(Number(x[k])||0),0);
+  for(const [label,value] of [['Unternehmen (ISIN)',new Set(metricRows.map(x=>x.isin)).size],['Positionsmeldungen je Anbieter',sum('public_holders')],['Letzte Änderung: erhöht',sum('increased')],['Letzte Änderung: reduziert',sum('decreased')]]){
+   const m=el('div',undefined,'metric');m.append(el('b',data.status!=='active'?'—':String(value)),el('span',label));metrics.append(m);
   }
   root.append(metrics);
   const demoButton=el('button','Diagramm-Testmodus öffnen');demoButton.type='button';
@@ -608,7 +609,7 @@ async function loadShort(target,personal=false){
   const sort=select('Sortierung',[['sum','Positionssumme absteigend'],['name','Unternehmen A–Z']]);
   const priority=select('Recherchepriorität',[['','Alle Rechercheprioritäten'],...Object.entries(shortPriorityLabels)]);
   const watch=select('Watchlist-Abgleich',[['','Alle Unternehmen'],['isin','Nur meine Watchlist (ISIN)'],['name','Mögliche Namenstreffer']]);
-  root.append(el('p','Privater Abgleich im Browser: exakte ISIN oder vollständige Namensgleichheit als ungeprüfter Hinweis. Keine Übertragung der Watchlist.','muted'));
+  root.append(el('p','Privater Abgleich im Browser: hinterlegte ISIN hat Vorrang. Namenstreffer ohne ISIN sind ungeprüfte Hinweise und zählen nicht zu persönlichen Kennzahlen. Keine Übertragung der Watchlist.','muted'));
   const count=el('p',undefined,'muted');count.setAttribute('role','status');const list=el('div'),more=el('button','Weitere Unternehmen');let limit=50;root.append(controls,count,list,more);
   function render(){
    const term=q.value.trim().toLowerCase();
