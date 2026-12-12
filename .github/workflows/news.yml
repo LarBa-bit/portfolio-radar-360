@@ -98,6 +98,8 @@ jobs:
         run: python3 scripts/test_gleif_probe.py
       - name: Probe GLEIF coverage
         run: python3 scripts/gleif_probe.py
+      - name: Probe GLEIF entity records
+        run: python3 scripts/gleif_entities.py
       - name: Test company master
         run: python3 scripts/test_company_master.py
       - name: Restore GLEIF mapping
