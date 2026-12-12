@@ -444,6 +444,7 @@ def review_with_directory(data,directory,xetra,curated):
     result["items"]=[verify_relationship(row,index) for row in result["items"]]
     result["counts"]=dict(Counter(row["relationship"] for row in result["items"]))
     result["status"]="experimental_directory_match"
+    result["updated"]=data.get("updated")
     result["event_review"]=possible_event_pairs(result["items"],index)
     groups, group_reasons = quarterly_reporting_groups(result["items"], index)
     result["event_review"].update(reporting_groups=groups, reporting_group_reasons=group_reasons)
