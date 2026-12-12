@@ -73,6 +73,8 @@ jobs:
         run: python3 scripts/test_opportunity.py
       - name: Test opportunity adapter
         run: python3 scripts/test_opportunity_collect.py
+      - name: Test central company identity
+        run: python3 scripts/test_company_identity.py
       - name: Test Xetra directory
         run: python3 scripts/test_xetra_directory.py
       - name: Test SEC filings
