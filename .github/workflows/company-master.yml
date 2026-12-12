@@ -1,0 +1,20 @@
+name: Company Master
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: company-master-pilot
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test metadata parser
+        run: python3 scripts/test_gleif_bulk_probe.py
+      - name: Fetch Golden Copy metadata
+        run: python3 scripts/gleif_bulk_probe.py
+      - name: Download and inspect Golden Copy
+        run: python3 scripts/gleif_bulk_download.py
