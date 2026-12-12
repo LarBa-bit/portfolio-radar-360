@@ -16,6 +16,8 @@ def apply(rows, filings, directory, today):
         by_ticker[ticker].add(cik)
     evidence=defaultdict(list)
     for filing in filings.get("items",[]):
+        if filing.get('cached_metadata'):
+            continue
         cik=str(filing.get("cik","")).lstrip("0")
         tickers=by_cik.get(cik,set())
         if len(tickers)!=1:
