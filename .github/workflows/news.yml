@@ -77,10 +77,22 @@ jobs:
         run: python3 scripts/test_xetra_directory.py
       - name: Test SEC filings
         run: python3 scripts/filings.py --self-test
+      - name: Restore SEC filing metadata
+        uses: actions/cache/restore@v5
+        with:
+          path: history/filings_metadata.json
+          key: sec-filings-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            sec-filings-v1-
       - name: Collect SEC filings
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: python3 scripts/filings.py
+      - name: Save SEC filing metadata
+        uses: actions/cache/save@v5
+        with:
+          path: history/filings_metadata.json
+          key: sec-filings-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Test SEC item analysis
         run: python3 scripts/sec_items.py --self-test
       - name: Restore SEC item history
