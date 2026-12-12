@@ -262,18 +262,25 @@ async function loadOpportunity(target,personal=false){
   if(!Array.isArray(data.items))throw Error('Ungültige Daten');
   const labels={very_high:['Sehr hohe Priorität','positive'],interesting:['Interessant','positive'],watch:['Beobachten','watch'],low:['Niedrige Priorität','neutral']};
   const categories={insider_buy:'Gemeldeter Insiderkauf',major_order:'Großauftrag',growth:'Wachstum',innovation:'Innovation',partnership:'Partnerschaft',risk:'Risikohinweis'};
-  const watched=x=>stocks.some(s=>typeof s==='string'&&(matches(x.company,s)||s.trim().toUpperCase()===x.company_id.toUpperCase()));
+  const evidence=x=>{
+   const raw=/^ISIN:/i.test(x.company_id)?x.company_id.slice(5):x.isin;
+   const isin=validWatchIsin(raw)?String(raw).trim().toUpperCase():'';
+   const exact=[],named=[];
+   for(const s of stocks){if(typeof s!=='string')continue;const id=watchIsin(s);if(id&&isin){if(id===isin)exact.push(s);continue}if(matches(x.company,s)||s.trim().toUpperCase()===x.company_id.toUpperCase())named.push(s)}
+   return {exact,named};
+  };
+  const watched=x=>{const m=evidence(x);return Boolean(m.exact.length||m.named.length)};
   const validRows=data.items.filter(x=>x&&typeof x.company==='string'&&typeof x.company_id==='string'&&Number.isFinite(x.score)&&x.score>=0&&x.score<=100&&Object.hasOwn(labels,x.priority)&&Array.isArray(x.positive_reasons)&&Array.isArray(x.risk_reasons)).sort((a,b)=>b.score-a.score||a.company_id.localeCompare(b.company_id));
   const rows=personal?validRows.filter(watched):validRows;
   const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
   target.replaceChildren();
   target.append(el('p','Datenstand: '+new Date(data.updated).toLocaleString('de-DE')+' · '+rows.length+' Recherchekandidaten'));
-  target.append(el('p','Regelbasierte Recherchepriorität, keine Kursprognose oder Kaufempfehlung. Begrenzte SEC-Stichproben und nicht verifizierte Nachrichtenüberschriften; fehlende Signale bedeuten nicht fehlende Chancen oder Risiken.','muted'));
+  target.append(el('p','Regelbasierte Recherchepriorität, keine Erfolgswahrscheinlichkeit, Kursprognose oder Kaufempfehlung. Begrenzte SEC-Stichproben und nicht verifizierte Nachrichtenüberschriften; fehlende Signale bedeuten nicht fehlende Chancen oder Risiken.','muted'));
   const errors=data.errors&&typeof data.errors==='object'?Object.entries(data.errors).filter(([k,v])=>Array.isArray(v)&&v.length):[];
   if(errors.length)target.append(el('p','Teilabruf fehlgeschlagen: '+errors.map(([k,v])=>k+' ('+v.length+')').join(', ')+'. Hinweise können fehlen.','watch'));
   if(validRows.length!==data.items.length)target.append(el('p','Einige ungültige Datensätze wurden ausgeblendet.','watch'));
   const metrics=el('div',undefined,'metrics');
-  for(const [label,count] of [['Kandidaten',rows.length],['Ab 60 Punkten',rows.filter(x=>x.score>=60).length],['Mit Risikoabzug',rows.filter(x=>x.risk_deduction>0).length]]){
+  for(const [label,count] of [['Kandidaten',rows.length],...(personal?[['ISIN-Treffer',rows.filter(x=>evidence(x).exact.length).length]]:[]),['Ab 60 Punkten',rows.filter(x=>x.score>=60).length],['Mit Risikoabzug',rows.filter(x=>x.risk_deduction>0).length]]){
    const m=el('div',undefined,'metric');m.append(el('b',String(count)),el('span',label));metrics.append(m);
   }
   target.append(metrics);
@@ -289,7 +296,7 @@ async function loadOpportunity(target,personal=false){
   target.append(coverage);
   const controls=el('div',undefined,'feedfilters opportunity-filters');
   function select(label,options){const s=el('select');s.setAttribute('aria-label',label);for(const [v,t] of options){const o=el('option',t);o.value=v;s.append(o)}controls.append(s);return s}
-  const scope=select('Watchlist-Filter',[['all','Alle Kandidaten'],['match','Meine Watchlist']]);if(personal){scope.value='match';scope.hidden=true;target.append(el('p','Nur Treffer zu deiner lokal gespeicherten Watchlist. Namensabgleich kann unvollständig oder mehrdeutig sein.','muted'))}
+  const scope=select('Watchlist-Filter',[['all','Alle Kandidaten'],['match','Meine Watchlist']]);if(personal){scope.value='match';scope.hidden=true;target.append(el('p','Lokaler Watchlist-Abgleich: ISIN hat Vorrang. Namen und sonstige Kennungen sind ungeprüfte Hinweise. Die Zuordnung bestätigt nicht die zugrunde liegenden Ereignisse.','muted'))}
   const priority=select('Prioritätsfilter',[['all','Alle Prioritäten'],...Object.entries(labels).map(([k,v])=>[k,v[0]])]);
   const market=select('Kennungsfilter',[['all','Alle Kennungen'],['eu','Europäische Börsenkennung'],['isin','ISIN-basierte Kennung'],['other','Übrige / nicht eindeutig']]);
   const signal=select('Signalfilter',[['all','Alle Signale'],...Object.entries(categories).filter(([k])=>k!=='risk').map(([k,v])=>[k,v]),['risk','Mit Risikoabzug']]);
@@ -320,7 +327,7 @@ async function loadOpportunity(target,personal=false){
     for(const r of x.positive_reasons)if(r?.evidence)chips.append(el('span',(categories[r.evidence.category]||'Hinweis')+' +'+r.points,'signal positive'));
     for(const r of x.risk_reasons)if(r?.evidence)chips.append(el('span','Risiko '+({high:'hoch',medium:'mittel',low:'niedrig'}[r.evidence.risk_level]||'')+' −'+r.points,'signal negative'));
     a.append(chips);
-    if(watched(x))a.append(el('small','★ Watchlist'));
+    const wm=evidence(x);if(wm.exact.length)a.append(el('small','ISIN-Treffer: '+wm.exact.join(', '),'muted'));if(wm.named.length)a.append(el('small','Ungeprüfter Namens- oder Kennungstreffer: '+wm.named.join(', '),'muted'));
     const details=el('details');details.append(el('summary','Begründung und Originalquellen'));
     for(const [title,reasons,sign,cls] of [['Positive Hinweise',x.positive_reasons,'+','positive'],['Risikohinweise',x.risk_reasons,'−','negative']]){
      details.append(el('h4',title));
