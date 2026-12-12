@@ -98,8 +98,23 @@ jobs:
         run: python3 scripts/test_gleif_probe.py
       - name: Probe GLEIF coverage
         run: python3 scripts/gleif_probe.py
+      - name: Test GLEIF entity records
+        run: python3 scripts/test_gleif_entities.py
+      - name: Restore GLEIF entity cache
+        uses: actions/cache/restore@v5
+        with:
+          path: history/gleif_entities.json
+          key: gleif-entities-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            gleif-entities-v1-
       - name: Probe GLEIF entity records
         run: python3 scripts/gleif_entities.py
+      - name: Save GLEIF entity cache
+        if: ${{ hashFiles('history/gleif_entities.json') != '' }}
+        uses: actions/cache/save@v5
+        with:
+          path: history/gleif_entities.json
+          key: gleif-entities-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Test company master
         run: python3 scripts/test_company_master.py
       - name: Restore GLEIF mapping
