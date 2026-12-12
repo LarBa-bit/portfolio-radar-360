@@ -193,26 +193,26 @@ async function loadRisk(target,personal=false){
   const data=await response.json();
   if(!Array.isArray(data.items))throw Error('Ungültige Daten');
   const labels={high:['Hohe Priorität','negative'],medium:['Mittlere Priorität','watch'],low:['Niedrige Priorität','neutral']};
-  const watched=x=>stocks.some(s=>typeof s==='string'&&matches(x.title,s));
+  const watched=x=>{const m=newsWatchMatch(x);return Boolean(m.exact.length||m.named.length)};
   const validRows=data.items.filter(x=>x&&typeof x.title==='string'&&typeof x.url==='string'&&x.url.startsWith('https://')&&Object.hasOwn(labels,x.level)&&Array.isArray(x.categories));
   const rows=personal?validRows.filter(watched):validRows;
   let review=null;
   try{const r=await fetch('risk_identity_shadow.json',{cache:'no-store'});if(r.ok){const v=await r.json();if(v.status==='experimental_directory_match'&&v.updated===data.updated&&Array.isArray(v.items))review=v}}catch{}
   const byUrl=new Map((review?.items||[]).map(x=>[x.url,x]));
-  const relations={direct:['Direkter Unternehmenshinweis','negative'],indirect:['Indirekter Unternehmenshinweis','watch'],macro:['Gesamtwirtschaftlicher Hinweis','watch'],sector:['Branchenhinweis','watch'],unclear:['Unklarer Zusammenhang','neutral']};
+  const relations={direct:['Möglicher direkter Unternehmenshinweis','negative'],indirect:['Möglicher indirekter Unternehmenshinweis','watch'],macro:['Gesamtwirtschaftlicher Hinweis','watch'],sector:['Branchenhinweis','watch'],unclear:['Unklarer Zusammenhang','neutral']};
   const analyst=x=>byUrl.get(x.url)?.analyst_status==='headline_hint';
   const relation=x=>byUrl.get(x.url)?.relationship;
   const pairs=Array.isArray(review?.event_review?.pairs)?review.event_review.pairs:[];
   const related=x=>[...new Set(pairs.filter(p=>Array.isArray(p.urls)&&p.urls.includes(x.url)).flatMap(p=>p.urls).filter(u=>u!==x.url))].map(u=>rows.find(y=>y.url===u)).filter(Boolean);
   target.replaceChildren();
   const info=document.createElement('p');info.textContent='Datenstand: '+new Date(data.updated).toLocaleString('de-DE')+' · '+rows.length+' Risikohinweise';target.append(info);
-  const note=document.createElement('p');note.className='muted';note.textContent='Schlagwortbasierte Recherchehinweise aus Nachrichtenüberschriften, keine bestätigten Risiken. Die Priorität ist regelbasiert. Watchlist-Abgleich anhand von Namen; Treffer können fehlen.';target.append(note);
+  const note=document.createElement('p');note.className='muted';note.textContent='Schlagwortbasierte Recherchehinweise aus Nachrichtenüberschriften, keine bestätigten Risiken. Die Priorität ist regelbasiert. Watchlist-Abgleich unterscheidet ISIN-Treffer und ungeprüfte Namenstreffer; Treffer können fehlen.';target.append(note);
   if(Array.isArray(data.errors)&&data.errors.length){const warning=document.createElement('p');warning.textContent='Teilabruf fehlgeschlagen – Hinweise können fehlen.';target.append(warning)}
   const experimental=document.createElement('p');experimental.className='muted';experimental.textContent=review?'Experimentelle Einordnung nach Überschriften und Unternehmensverzeichnis. Verknüpfungen sind mögliche Mehrfachmeldungen, keine Bestätigung. Prioritäten bleiben unverändert.':'Erweiterte Risikoanalyse nicht verfügbar oder Datenstand abweichend. Standardansicht bleibt verfügbar.';target.append(experimental);
   const metrics=document.createElement('div');metrics.className='metrics';target.append(metrics);
   const controls=document.createElement('div');controls.className='feedfilters';target.append(controls);
   function select(label,options){const s=document.createElement('select');s.setAttribute('aria-label',label);for(const [v,t] of options){const o=document.createElement('option');o.value=v;o.textContent=t;s.append(o)}controls.append(s);return s}
-  const scope=select('Watchlist-Filter',[['all','Alle Meldungen'],['match','Meine Watchlist']]);if(personal){scope.value='match';scope.hidden=true;const p=document.createElement('p');p.className='muted';p.textContent='Nur Namensübereinstimmungen mit deiner lokalen Watchlist; die tatsächliche Betroffenheit kann ungeklärt sein.';target.insertBefore(p,metrics)}
+  const scope=select('Watchlist-Filter',[['all','Alle Meldungen'],['match','Meine Watchlist']]);if(personal){scope.value='match';scope.hidden=true;const p=document.createElement('p');p.className='muted';p.textContent='Nur Hinweise zu deiner lokalen Watchlist. Eine Namensübereinstimmung bestätigt weder Identität noch tatsächliche Betroffenheit.';target.insertBefore(p,metrics)}
   const priority=select('Recherchepriorität',[['all','Alle Prioritäten'],...Object.entries(labels).map(([k,v])=>[k,v[0]])]);
   const category=select('Risikokategorie',[['','Alle Kategorien'],...[...new Set(rows.flatMap(x=>x.categories))].sort().map(x=>[x,x])]);
   const relationship=select('Zusammenhang',[['all','Alle Zusammenhänge'],...Object.entries(relations).map(([k,v])=>[k,v[0]]),['analyst','Analystenbewertungen'],['related','Mögliche Mehrfachmeldungen']]);relationship.disabled=!review;
@@ -222,7 +222,7 @@ async function loadRisk(target,personal=false){
    metrics.replaceChildren();list.replaceChildren();
    for(const [k,[label,cls]] of Object.entries(labels)){const m=document.createElement('div'),b=document.createElement('b'),t=document.createElement('span');m.className='metric';b.textContent=String(selected.filter(x=>x.level===k).length);b.className=cls;b.style.color='var(--risk-'+k+')';t.textContent=label;m.append(b,t);metrics.append(m)}
    if(!selected.length)list.textContent='Keine passenden Recherchehinweise. Das bedeutet nicht, dass keine Risiken bestehen.';
-   for(const x of selected){const a=document.createElement('article'),tag=document.createElement('span'),n=document.createElement('strong'),meta=document.createElement('small');tag.className='signal '+labels[x.level][1];tag.textContent=labels[x.level][0];n.textContent=x.title;meta.textContent=[x.categories.join(', '),x.source,x.date?new Date(x.date).toLocaleString('de-DE'):'',watched(x)?'Watchlist':''].filter(Boolean).join(' · ');a.append(tag,n,meta,link('Originalmeldung',x.url));const rel=relations[relation(x)];if(rel){const t=document.createElement('span');t.className='signal '+rel[1];t.textContent=rel[0];a.append(t)}if(analyst(x)){const t=document.createElement('span');t.className='signal neutral';t.style.color='#60a5fa';t.textContent='Analystenbewertung';a.append(t)}const others=related(x);if(others.length){const d=document.createElement('details'),h=document.createElement('summary');h.textContent='Mögliche Mehrfachmeldungen ('+others.length+')';d.append(h);for(const y of others){const p=document.createElement('p');p.append(document.createTextNode(y.title+' · '),link('Quelle',y.url));d.append(p)}a.append(d)}list.append(a)}
+   for(const x of selected){const a=document.createElement('article'),tag=document.createElement('span'),n=document.createElement('strong'),meta=document.createElement('small');tag.className='signal '+labels[x.level][1];tag.textContent=labels[x.level][0];n.textContent=x.title;meta.textContent=[x.categories.join(', '),x.source,x.date?new Date(x.date).toLocaleString('de-DE'):'',watched(x)?(newsWatchMatch(x).exact.length?'ISIN-Treffer':'Ungeprüfter Namenstreffer'):''].filter(Boolean).join(' · ');a.append(tag,n,meta,link('Originalmeldung',x.url));const wm=newsWatchMatch(x);if(wm.exact.length||wm.named.length){const p=document.createElement('small');p.className='muted';p.textContent=[wm.exact.length?'ISIN-Treffer: '+wm.exact.join(', '):'',wm.named.length?'Ungeprüfter Namenstreffer: '+wm.named.join(', '):''].filter(Boolean).join(' · ');a.append(p)}const rel=relations[relation(x)];if(rel){const t=document.createElement('span');t.className='signal '+rel[1];t.textContent=rel[0];a.append(t)}if(analyst(x)){const t=document.createElement('span');t.className='signal neutral';t.style.color='#60a5fa';t.textContent='Analystenbewertung';a.append(t)}const others=related(x);if(others.length){const d=document.createElement('details'),h=document.createElement('summary');h.textContent='Mögliche Mehrfachmeldungen ('+others.length+')';d.append(h);for(const y of others){const p=document.createElement('p');p.append(document.createTextNode(y.title+' · '),link('Quelle',y.url));d.append(p)}a.append(d)}list.append(a)}
   }
   scope.onchange=priority.onchange=category.onchange=relationship.onchange=render;render();
  }catch(e){target.textContent='Risikodaten nicht verfügbar. Bitte später erneut versuchen.'}
@@ -235,7 +235,7 @@ async function loadDashboardRisk(target,counter){
   const data=await response.json();
   if(!Array.isArray(data.items))throw Error('Invalid data');
   const rank={high:3,medium:2,low:1}, labels={high:'Hohe Priorität',medium:'Mittlere Priorität',low:'Niedrige Priorität'}, colors={high:'negative',medium:'watch',low:'neutral'};
-  const watched=x=>stocks.some(s=>typeof s==='string'&&matches(x.title,s));
+  const watched=x=>{const m=newsWatchMatch(x);return Boolean(m.exact.length||m.named.length)};
   const rows=data.items.filter(x=>x&&typeof x.title==='string'&&typeof x.url==='string'&&x.url.startsWith('https://')&&Object.hasOwn(rank,x.level)&&Array.isArray(x.categories));
   rows.sort((a,b)=>Number(watched(b))-Number(watched(a))||rank[b.level]-rank[a.level]||(Date.parse(b.date)||0)-(Date.parse(a.date)||0));
   const partial=Array.isArray(data.errors)&&data.errors.length>0;
@@ -248,7 +248,7 @@ async function loadDashboardRisk(target,counter){
   target.append(metrics);
   const note=document.createElement('p');note.className='muted';note.textContent='Schlagwortbasierte Recherchehinweise, keine bestätigten Risiken. Datenstand: '+new Date(data.updated).toLocaleString('de-DE')+(partial?' · *Teilabruf fehlgeschlagen – Hinweise können fehlen.':'');target.append(note);
   if(!rows.length){const p=document.createElement('p');p.textContent='Keine erfassten Hinweise. Das bedeutet nicht, dass keine Risiken bestehen.';target.append(p)}
-  for(const x of rows.slice(0,5)){const a=document.createElement('article'),tag=document.createElement('span'),n=document.createElement('strong'),meta=document.createElement('small');tag.className='signal '+colors[x.level];tag.textContent=labels[x.level];n.textContent=x.title;meta.textContent=[watched(x)?'★ Watchlist':'',x.categories.join(', '),x.source].filter(Boolean).join(' · ');a.append(tag,n,meta,link('Originalmeldung',x.url));target.append(a)}
+  for(const x of rows.slice(0,5)){const a=document.createElement('article'),tag=document.createElement('span'),n=document.createElement('strong'),meta=document.createElement('small');tag.className='signal '+colors[x.level];tag.textContent=labels[x.level];n.textContent=x.title;meta.textContent=[watched(x)?(newsWatchMatch(x).exact.length?'ISIN-Treffer':'Ungeprüfter Namenstreffer'):'',x.categories.join(', '),x.source].filter(Boolean).join(' · ');a.append(tag,n,meta,link('Originalmeldung',x.url));target.append(a)}
   const b=document.createElement('button');b.textContent='Alle Risikohinweise anzeigen';b.onclick=()=>show('risiken');target.append(b);
  }catch(e){counter.textContent='—';target.textContent='Risikodaten nicht verfügbar.'}
 }
