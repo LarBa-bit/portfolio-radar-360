@@ -27,5 +27,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
+      - name: Test OpenFIGI classification
+        run: python3 scripts/test_openfigi_classify.py
       - name: Probe anonymous OpenFIGI mapping
         run: python3 scripts/openfigi_probe.py
