@@ -26,7 +26,17 @@ def main():
             raw=response.read(2000001)
         if len(raw)>2000000:
             raise ValueError("Metadata too large")
-        result={"status":"ok",**parse(json.loads(raw))}
+        payload=json.loads(raw)
+        def shape(value, depth=0):
+            if depth>=5:
+                return type(value).__name__
+            if isinstance(value,dict):
+                return {k:shape(v,depth+1) for k,v in list(value.items())[:40]}
+            if isinstance(value,list):
+                return [shape(value[0],depth+1)] if value else []
+            return type(value).__name__
+        print("GLEIF bulk response structure: "+json.dumps(shape(payload))[:12000])
+        result={"status":"ok",**parse(payload)}
     except Exception as exc:
         result={"status":"unavailable","error":str(exc)[:200]}
     Path("gleif_bulk_probe.json").write_text(json.dumps(result),encoding="utf-8")
