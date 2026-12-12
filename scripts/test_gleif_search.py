@@ -1,0 +1,21 @@
+import io
+import sqlite3
+import unittest
+from gleif_search_mapping import ingest
+from gleif_search_join import join_issuers
+
+class TestDirectory(unittest.TestCase):
+    def test_mapping_and_join(self):
+        with sqlite3.connect(":memory:") as db:
+            a="A"*20
+            b="B"*20
+            data=f"ISIN,LEI\nDE0007030009,{a}\nDE0007030009,{a}\nUS0000000001,{b}\nUS0000000002,{a}\nUS0000000002,{b}\ninvalid,{a}\n"
+            stats=ingest(db,io.StringIO(data))
+            self.assertEqual(stats,{"unique_isins":2,"ambiguous_isins":1,"invalid_rows":1})
+            row={"LEI":a,"Entity.LegalName":"Example AG","Entity.LegalAddress.Country":"DE","Entity.EntityStatus":"ACTIVE","Registration.RegistrationStatus":"ISSUED"}
+            result=join_issuers(db,[row])
+            self.assertEqual(result,{"securities":2,"matched":1,"unmatched":1,"issuers":1})
+            self.assertEqual(db.execute("SELECT name FROM search_directory").fetchone()[0],"Example AG")
+
+if __name__=="__main__":
+    unittest.main()
