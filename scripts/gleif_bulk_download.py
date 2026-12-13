@@ -49,6 +49,9 @@ def main():
                 if missing:
                     raise ValueError("Required columns missing")
                 print("Optional issuer columns missing: "+json.dumps(sorted({"Entity.LegalAddress.City","Entity.LegalForm.EntityLegalFormCode"}-set(reader.fieldnames or []))))
+                alias_columns=[name for name in reader.fieldnames or [] if "otherentitynames" in name.lower() or "transliteratedotherentitynames" in name.lower()]
+                print("Golden Copy alias columns: "+json.dumps(alias_columns))
+                pilot_leis={"5299001OU9CSE29O6S05","TSI2PJM6EPETEQ4X1U25","HWUPKR0MPOU8FGXBT394","529900NOE80ZSJXIXI20"}
                 rows=valid=0
                 def counted():
                     nonlocal rows,valid
@@ -56,6 +59,8 @@ def main():
                         rows+=1
                         if row["LEI"] and row["Entity.LegalName"]:
                             valid+=1
+                        if row["LEI"] in pilot_leis:
+                            print("Golden Copy pilot aliases: "+json.dumps({"lei":row["LEI"],"fields":{k:row[k] for k in alias_columns if row.get(k)}}))
                         yield row
                 with sqlite3.connect("gleif_search.sqlite") as db:
                     coverage=join_issuers(db,counted())
