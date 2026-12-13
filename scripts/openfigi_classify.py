@@ -10,6 +10,8 @@ def summarize(isin,item):
         category,status="stock","classified"
     elif all(a=="ETP" for a,b in pairs) and len(classes)<=1:
         category,status="etp","subtype_unverified"
+    elif pairs=={("ETP","Mutual Fund"),("Financial commodity spot.","Comdty")} and len(classes)==1:
+        category,status="etp","subtype_unverified"
     else:
         category,status="unknown","review"
     return {"isin":isin,"category":category,"status":status,"listings":[{"exchange_code":e,"ticker":t} for e,t in listings],"share_class_count":len(classes),"raw_count":len(rows)}
