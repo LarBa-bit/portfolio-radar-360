@@ -2,7 +2,7 @@ import io
 import sqlite3
 import unittest
 from gleif_search_mapping import ingest
-from gleif_search_join import join_issuers
+from gleif_search_join import join_issuers, normalize_name
 
 class TestDirectory(unittest.TestCase):
     def test_mapping_and_join(self):
@@ -13,7 +13,11 @@ class TestDirectory(unittest.TestCase):
             stats=ingest(db,io.StringIO(data))
             self.assertEqual(stats,{"unique_isins":2,"ambiguous_isins":1,"invalid_rows":1})
             row={"LEI":a,"Entity.LegalName":"Example AG","Entity.LegalAddress.Country":"DE","Entity.EntityStatus":"ACTIVE","Registration.RegistrationStatus":"ISSUED","Entity.LegalAddress.City":"Berlin","Entity.LegalForm.EntityLegalFormCode":"TEST"}
+            key="Entity.OtherEntityNames.OtherEntityName.1"
+            row.update({key:"Börse AG",key+".type":"PREVIOUS_LEGAL_NAME",key+".xmllang":"de"})
             result=join_issuers(db,[row])
+            self.assertEqual(db.execute("SELECT name,language,kind,normalized FROM issuer_aliases").fetchone(),("Börse AG","de","PREVIOUS_LEGAL_NAME","borse ag"))
+            self.assertEqual(normalize_name("APPLE Computer, Inc."),"apple computer inc")
             self.assertEqual(result,{"securities":2,"matched":1,"unmatched":1,"issuers":1})
             self.assertEqual(db.execute("SELECT name FROM search_directory").fetchone()[0],"Example AG")
             self.assertEqual(db.execute("SELECT city,legal_form_code FROM issuers").fetchone(),("Berlin","TEST"))
