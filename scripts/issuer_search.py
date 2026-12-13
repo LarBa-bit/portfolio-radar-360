@@ -5,7 +5,16 @@ import json
 import time
 from gleif_search_join import normalize_name
 
-def search(db, query, limit=20):
+def stock_evidence(records):
+    return sorted({r["issuer_lei"] for r in records
+                   if r.get("issuer_lei") and r.get("issuer_mapping_status") == "unique"
+                   and r.get("issuer_details_status") == "found"
+                   and r.get("category") == "stock" and r.get("status") == "classified"
+                   and r.get("listings")})
+
+def search(db, query, limit=20, stock_leis=()):
+    stock_leis = frozenset(stock_leis)
+    db.create_function("has_stock_evidence", 1, lambda lei: int(lei in stock_leis), deterministic=True)
     limit=max(1,min(100,int(limit)))
     query=query.strip()
     code=query.upper()
@@ -24,19 +33,22 @@ def search(db, query, limit=20):
             FROM issuer_name_index WHERE issuer_name_index MATCH ? GROUP BY lei
         )
         SELECT i.lei,i.name,i.country FROM candidates c JOIN issuers i ON i.lei=c.lei
-        ORDER BY EXISTS(SELECT 1 FROM securities s WHERE s.lei=i.lei) DESC,
+        ORDER BY has_stock_evidence(i.lei) DESC, EXISTS(SELECT 1 FROM securities s WHERE s.lei=i.lei) DESC,
         c.relevance, length(i.name), i.name COLLATE NOCASE,i.lei LIMIT ?"""
         args=(term,term,'"'+term+'"',limit)
     return [dict(zip(("lei","name","country"),row)) for row in db.execute(sql,args)]
 
 def main():
+    with open("security_master_pilot.json", encoding="utf-8") as f:
+        stock_leis = stock_evidence(json.load(f))
+    print("Stock evidence issuers: "+json.dumps(stock_leis))
     with sqlite3.connect("file:gleif_search.sqlite?mode=ro",uri=True) as db:
         sizes = [dict(zip(("object","bytes"),row)) for row in db.execute("SELECT name,sum(pgsize) FROM dbstat GROUP BY name ORDER BY sum(pgsize) DESC")]
         print("Database storage breakdown: "+json.dumps(sizes))
         print("Database page stats: "+json.dumps({key:db.execute("PRAGMA "+key).fetchone()[0] for key in ("page_size","page_count","freelist_count")}))
         for query in ("DE0007030009","HWUPKR0MPOU8FGXBT394","Rheinmetall","Apple Computer, Inc.","Deutsche Borse Commodities"):
             start=time.monotonic()
-            results=search(db,query)
+            results=search(db,query,stock_leis=stock_leis)
             print("Issuer search: "+json.dumps({"query":query,"seconds":round(time.monotonic()-start,3),"results":results}))
 if __name__=="__main__":
     main()
