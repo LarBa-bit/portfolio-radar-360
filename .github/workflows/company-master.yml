@@ -36,6 +36,12 @@ jobs:
         run: python3 scripts/sec_ticker_probe.py
       - name: Compare SEC identity candidates
         run: python3 scripts/sec_identity.py
+      - name: Test SEC profile parser
+        run: python3 scripts/test_sec_profile_probe.py
+      - name: Probe SEC candidate profiles
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: python3 scripts/sec_profile_probe.py
   openfigi-pilot:
     runs-on: ubuntu-latest
     timeout-minutes: 5
