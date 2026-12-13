@@ -35,5 +35,10 @@ def join_issuers(db, rows):
     total=db.execute("SELECT count(*) FROM securities").fetchone()[0]
     matched=db.execute("SELECT count(*) FROM search_directory").fetchone()[0]
     issuers=db.execute("SELECT count(*) FROM issuers").fetchone()[0]
+    db.execute("CREATE VIRTUAL TABLE issuer_name_index USING fts5(lei UNINDEXED, normalized, tokenize='trigram')")
+    db.create_function("normalize_name",1,normalize_name,deterministic=True)
+    db.execute("INSERT INTO issuer_name_index SELECT lei,normalize_name(name) FROM issuers")
+    db.execute("INSERT INTO issuer_name_index SELECT lei,normalized FROM issuer_aliases")
+    db.execute("CREATE INDEX securities_lei_idx ON securities(lei)")
     db.commit()
     return {"securities":total,"matched":matched,"unmatched":total-matched,"issuers":issuers}
