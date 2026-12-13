@@ -46,6 +46,10 @@ jobs:
         run: python3 scripts/test_filing_events.py
       - name: Normalize SEC filing events
         run: python3 scripts/filing_events.py
+      - name: Test event store
+        run: python3 scripts/test_event_store.py
+      - name: Store and replay filing events
+        run: python3 scripts/event_store.py
   openfigi-pilot:
     runs-on: ubuntu-latest
     timeout-minutes: 5
