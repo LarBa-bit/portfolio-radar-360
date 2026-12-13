@@ -17,6 +17,9 @@ def main():
     if not isinstance(result,list) or len(result)!=len(jobs):
         raise ValueError("Unexpected response structure")
     for isin,item in zip(ISINS,result):
+        rows=item.get("data") or []
+        evidence=sorted({(r.get("securityType") or "", r.get("securityType2") or "", r.get("marketSector") or "") for r in rows})
+        print("OpenFIGI type evidence: "+json.dumps({"isin":isin,"types":evidence}))
         summary=summarize(isin,item)
         print("OpenFIGI classification: "+json.dumps({k:v for k,v in summary.items() if k!="listings"} | {"listing_count":len(summary["listings"])}))
 
