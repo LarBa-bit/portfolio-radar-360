@@ -10,6 +10,10 @@ def main():
         raise ValueError("Unexpected pilot securities")
     with sqlite3.connect("file:gleif_search.sqlite?mode=ro", uri=True) as db:
         records = [join_security(db, summary) for summary in summaries]
+        for record in records:
+            row = db.execute("SELECT name,country,entity_status,registration_status FROM issuers WHERE lei=?", (record["issuer_lei"],)).fetchone()
+            record["issuer_details"] = dict(zip(("name","country","entity_status","registration_status"), row)) if row else None
+            record["issuer_details_status"] = "found" if row else "missing"
     with open("security_master_pilot.json", "w", encoding="utf-8") as f:
         json.dump(records, f, indent=2)
     for record in records:
