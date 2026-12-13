@@ -31,6 +31,9 @@ def search(db, query, limit=20):
 
 def main():
     with sqlite3.connect("file:gleif_search.sqlite?mode=ro",uri=True) as db:
+        sizes = [dict(zip(("object","bytes"),row)) for row in db.execute("SELECT name,sum(pgsize) FROM dbstat GROUP BY name ORDER BY sum(pgsize) DESC")]
+        print("Database storage breakdown: "+json.dumps(sizes))
+        print("Database page stats: "+json.dumps({key:db.execute("PRAGMA "+key).fetchone()[0] for key in ("page_size","page_count","freelist_count")}))
         for query in ("DE0007030009","HWUPKR0MPOU8FGXBT394","Rheinmetall","Apple Computer, Inc.","Deutsche Borse Commodities"):
             start=time.monotonic()
             results=search(db,query)
