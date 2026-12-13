@@ -37,3 +37,14 @@ jobs:
         run: python3 scripts/test_openfigi_classify.py
       - name: Probe anonymous OpenFIGI mapping
         run: python3 scripts/openfigi_probe.py
+  sec-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test SEC directory parser
+        run: python3 scripts/test_sec_ticker_probe.py
+      - name: Probe SEC ticker directory
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: python3 scripts/sec_ticker_probe.py
