@@ -13,7 +13,11 @@ class TestClassification(unittest.TestCase):
     def test_etp(self):
         self.assertEqual(summarize("sample",{"data":[row("ETP","Mutual Fund")]})["status"],"subtype_unverified")
     def test_mixed(self):
-        self.assertEqual(summarize("sample",{"data":[row("ETP","Mutual Fund"),row("Financial commodity spot.","Comdty")]})["status"],"review")
+        self.assertEqual(summarize("sample",{"data":[row("ETP","Mutual Fund"),row("Financial commodity spot.","Comdty","Y")]})["status"],"review")
+    def test_commodity_etp(self):
+        s=summarize("sample",{"data":[row("ETP","Mutual Fund"),row("Financial commodity spot.","Comdty")]})
+        self.assertEqual(s["category"],"etp")
+        self.assertEqual(s["status"],"subtype_unverified")
     def test_multiple_classes(self):
         self.assertEqual(summarize("sample",{"data":[row("Common Stock","Common Stock"),row("Common Stock","Common Stock","Y")]})["status"],"review")
     def test_missing(self):
