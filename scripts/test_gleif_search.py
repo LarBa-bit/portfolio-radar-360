@@ -2,6 +2,7 @@ import io
 import sqlite3
 import unittest
 from gleif_search_mapping import ingest
+from issuer_search import search
 from gleif_search_join import join_issuers, normalize_name
 
 class TestDirectory(unittest.TestCase):
@@ -21,6 +22,10 @@ class TestDirectory(unittest.TestCase):
             self.assertEqual(result,{"securities":2,"matched":1,"unmatched":1,"issuers":1})
             self.assertEqual(db.execute("SELECT name FROM search_directory").fetchone()[0],"Example AG")
             self.assertEqual(db.execute("SELECT city,legal_form_code FROM issuers").fetchone(),("Berlin","TEST"))
+            for query in ("DE0007030009","example","BORSE AG"):
+                self.assertEqual([r["lei"] for r in search(db,query)],[a])
+            self.assertEqual(search(db,"zzzz"),[])
+            self.assertEqual(search(db,""),[])
 
 if __name__=="__main__":
     unittest.main()
