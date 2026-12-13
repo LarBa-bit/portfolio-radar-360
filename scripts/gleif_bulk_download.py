@@ -48,6 +48,7 @@ def main():
                 print("Golden Copy missing columns: "+json.dumps(missing))
                 if missing:
                     raise ValueError("Required columns missing")
+                print("Optional issuer columns missing: "+json.dumps(sorted({"Entity.LegalAddress.City","Entity.LegalForm.EntityLegalFormCode"}-set(reader.fieldnames or []))))
                 rows=valid=0
                 def counted():
                     nonlocal rows,valid
