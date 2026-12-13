@@ -22,6 +22,8 @@ jobs:
         run: python3 scripts/gleif_bulk_probe.py
       - name: Build international ISIN mapping
         run: python3 scripts/gleif_search_mapping.py
+      - name: Join public security master pilot
+        run: python3 scripts/security_master_probe.py
       - name: Download and inspect Golden Copy
         run: python3 scripts/gleif_bulk_download.py
   openfigi-pilot:
