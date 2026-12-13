@@ -12,6 +12,29 @@ def stock_evidence(records):
                    and r.get("category") == "stock" and r.get("status") == "classified"
                    and r.get("listings")})
 
+def search_ticker(records, ticker, exchange=None, limit=100):
+    """Exact ticker candidates; exchange codes are OpenFIGI codes, not MICs."""
+    ticker = ticker.strip().upper()
+    exchange = exchange.strip().upper() if exchange else None
+    if not ticker:
+        return []
+    matches = {}
+    for record in records:
+        for listing in record.get("listings", []):
+            symbol = listing["ticker"].upper()
+            venue = listing["exchange_code"].upper()
+            if symbol != ticker or (exchange and venue != exchange):
+                continue
+            key = (record["isin"], venue, symbol)
+            matches[key] = {"isin":record["isin"], "ticker":symbol, "exchange_code":venue,
+                            "issuer_lei":record.get("issuer_lei"),
+                            "issuer_mapping_status":record.get("issuer_mapping_status"),
+                            "issuer_name":(record.get("issuer_details") or {}).get("name"),
+                            "category":record.get("category"), "status":record.get("status"),
+                            "source":"OpenFIGI"}
+    return [matches[k] for k in sorted(matches)[:max(1,min(100,int(limit)))]]
+
+
 def search(db, query, limit=20, stock_leis=()):
     stock_leis = frozenset(stock_leis)
     db.create_function("has_stock_evidence", 1, lambda lei: int(lei in stock_leis), deterministic=True)
@@ -40,7 +63,10 @@ def search(db, query, limit=20, stock_leis=()):
 
 def main():
     with open("security_master_pilot.json", encoding="utf-8") as f:
-        stock_leis = stock_evidence(json.load(f))
+        records = json.load(f)
+        stock_leis = stock_evidence(records)
+    for ticker in sorted({l["ticker"] for r in records for l in r.get("listings", [])}):
+        print("Ticker search: "+json.dumps({"query":ticker,"results":search_ticker(records,ticker)}))
     print("Stock evidence issuers: "+json.dumps(stock_leis))
     with sqlite3.connect("file:gleif_search.sqlite?mode=ro",uri=True) as db:
         sizes = [dict(zip(("object","bytes"),row)) for row in db.execute("SELECT name,sum(pgsize) FROM dbstat GROUP BY name ORDER BY sum(pgsize) DESC")]
