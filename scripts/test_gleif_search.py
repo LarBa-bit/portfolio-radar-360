@@ -2,10 +2,24 @@ import io
 import sqlite3
 import unittest
 from gleif_search_mapping import ingest
-from issuer_search import search, stock_evidence
+from issuer_search import search, stock_evidence, search_ticker
 from gleif_search_join import join_issuers, normalize_name
 
 class TestDirectory(unittest.TestCase):
+    def test_ticker_candidates(self):
+        a={"isin":"DE0007030009","category":"stock","status":"classified","issuer_lei":"A"*20,
+           "issuer_mapping_status":"unique","listings":[{"ticker":"EX","exchange_code":"GR"},{"ticker":"EX","exchange_code":"US"},{"ticker":"EX","exchange_code":"GR"}]}
+        b={"isin":"US0000000001","category":"etp","status":"subtype_unverified","issuer_mapping_status":"missing",
+           "listings":[{"ticker":"EX","exchange_code":"GR"}]}
+        records=[a,b]
+        self.assertEqual(len(search_ticker(records," ex ")),3)
+        self.assertEqual(len(search_ticker(records,"EX","gr")),2)
+        self.assertEqual(search_ticker(records,"EX","US")[0]["isin"],a["isin"])
+        self.assertIsNone(search_ticker(records,"EX","GR")[1]["issuer_lei"])
+        self.assertEqual(search_ticker(records,"E"),[])
+        self.assertEqual(search_ticker(records,""),[])
+        self.assertEqual(len(search_ticker(records,"EX",limit=1)),1)
+
     def test_stock_priority(self):
         with sqlite3.connect(":memory:") as db:
             a="A"*20
