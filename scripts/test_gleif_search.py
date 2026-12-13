@@ -13,6 +13,9 @@ class TestDirectory(unittest.TestCase):
             data=f"ISIN,LEI\nDE0007030009,{a}\nDE0007030009,{a}\nUS0000000001,{b}\nUS0000000002,{a}\nUS0000000002,{b}\ninvalid,{a}\n"
             stats=ingest(db,io.StringIO(data))
             self.assertEqual(stats,{"unique_isins":2,"ambiguous_isins":1,"invalid_rows":1})
+            self.assertEqual(db.execute("SELECT count(*) FROM mapping").fetchone()[0],4)
+            self.assertEqual(db.execute("SELECT isin FROM ambiguous_isins").fetchall(),[("US0000000002",)])
+            self.assertEqual(db.execute("SELECT isin,lei FROM securities ORDER BY isin").fetchall(),[("DE0007030009",a),("US0000000001",b)])
             row={"LEI":a,"Entity.LegalName":"Example AG","Entity.LegalAddress.Country":"DE","Entity.EntityStatus":"ACTIVE","Registration.RegistrationStatus":"ISSUED","Entity.LegalAddress.City":"Berlin","Entity.LegalForm.EntityLegalFormCode":"TEST"}
             key="Entity.OtherEntityNames.OtherEntityName.1"
             row.update({key:"Börse AG",key+".type":"PREVIOUS_LEGAL_NAME",key+".xmllang":"de"})
