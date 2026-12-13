@@ -19,12 +19,14 @@ def search(db, query, limit=20):
         term=normalize_name(query)
         if len(term)<3:
             return []
-        db.create_function("normalize_name",1,normalize_name,deterministic=True)
-        sql="""SELECT lei,name,country FROM issuers WHERE lei IN (
-            SELECT lei FROM issuers WHERE instr(normalize_name(name),?)>0
-            UNION SELECT lei FROM issuer_aliases WHERE instr(normalized,?)>0
-        ) ORDER BY CASE WHEN normalize_name(name)=? THEN 0 WHEN instr(normalize_name(name),?)=1 THEN 1 ELSE 2 END,name,lei LIMIT ?"""
-        args=(term,term,term,term,limit)
+        sql="""WITH candidates AS (
+            SELECT lei, min(CASE WHEN normalized=? THEN 0 WHEN instr(normalized,?)=1 THEN 1 ELSE 2 END) AS relevance
+            FROM issuer_name_index WHERE issuer_name_index MATCH ? GROUP BY lei
+        )
+        SELECT i.lei,i.name,i.country FROM candidates c JOIN issuers i ON i.lei=c.lei
+        ORDER BY EXISTS(SELECT 1 FROM securities s WHERE s.lei=i.lei) DESC,
+        c.relevance, length(i.name), i.name COLLATE NOCASE,i.lei LIMIT ?"""
+        args=(term,term,'"'+term+'"',limit)
     return [dict(zip(("lei","name","country"),row)) for row in db.execute(sql,args)]
 
 def main():
