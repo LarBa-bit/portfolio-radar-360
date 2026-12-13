@@ -8,6 +8,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pilot:
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -50,6 +52,22 @@ jobs:
         run: python3 scripts/test_event_store.py
       - name: Store and replay filing events
         run: python3 scripts/event_store.py
+      - name: Checkout public filing data branch
+        if: github.ref == 'refs/heads/main'
+        uses: actions/checkout@v4
+        with:
+          ref: filing-data
+          path: filing-data-checkout
+      - name: Persist public filing events
+        if: github.ref == 'refs/heads/main'
+        run: |
+          python3 scripts/persist_filing_events.py
+          cd filing-data-checkout
+          git add -- public-filings/events.sqlite
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Update public filing event store"
+            git push origin HEAD:filing-data
+          fi
   openfigi-pilot:
     runs-on: ubuntu-latest
     timeout-minutes: 5
