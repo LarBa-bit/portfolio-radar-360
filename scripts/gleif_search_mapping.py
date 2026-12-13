@@ -28,8 +28,10 @@ def ingest(db, stream):
             db.executemany("INSERT OR IGNORE INTO mapping VALUES (?,?)",batch)
             batch.clear()
     db.executemany("INSERT OR IGNORE INTO mapping VALUES (?,?)",batch)
-    db.execute("CREATE TABLE securities AS SELECT isin,min(lei) AS lei FROM mapping GROUP BY isin HAVING count(*)=1")
-    db.execute("CREATE INDEX securities_lei ON securities(lei)")
+    db.execute("CREATE TABLE ambiguous_isins(isin TEXT PRIMARY KEY) WITHOUT ROWID")
+    db.execute("INSERT INTO ambiguous_isins SELECT isin FROM mapping GROUP BY isin HAVING count(*)>1")
+    db.execute("CREATE VIEW securities AS SELECT m.isin,m.lei FROM mapping m WHERE NOT EXISTS (SELECT 1 FROM ambiguous_isins a WHERE a.isin=m.isin)")
+    db.execute("CREATE INDEX mapping_lei ON mapping(lei)")
     total=db.execute("SELECT count(DISTINCT isin) FROM mapping").fetchone()[0]
     unique=db.execute("SELECT count(*) FROM securities").fetchone()[0]
     if not unique:
