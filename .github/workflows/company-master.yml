@@ -28,6 +28,14 @@ jobs:
         run: python3 scripts/security_master_probe.py
       - name: Test live issuer search
         run: python3 scripts/issuer_search.py
+      - name: Test SEC identity candidates
+        run: python3 scripts/test_sec_identity.py
+      - name: Fetch SEC directory for identity pilot
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: python3 scripts/sec_ticker_probe.py
+      - name: Compare SEC identity candidates
+        run: python3 scripts/sec_identity.py
   openfigi-pilot:
     runs-on: ubuntu-latest
     timeout-minutes: 5
