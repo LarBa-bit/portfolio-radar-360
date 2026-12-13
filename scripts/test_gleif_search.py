@@ -12,10 +12,11 @@ class TestDirectory(unittest.TestCase):
             data=f"ISIN,LEI\nDE0007030009,{a}\nDE0007030009,{a}\nUS0000000001,{b}\nUS0000000002,{a}\nUS0000000002,{b}\ninvalid,{a}\n"
             stats=ingest(db,io.StringIO(data))
             self.assertEqual(stats,{"unique_isins":2,"ambiguous_isins":1,"invalid_rows":1})
-            row={"LEI":a,"Entity.LegalName":"Example AG","Entity.LegalAddress.Country":"DE","Entity.EntityStatus":"ACTIVE","Registration.RegistrationStatus":"ISSUED"}
+            row={"LEI":a,"Entity.LegalName":"Example AG","Entity.LegalAddress.Country":"DE","Entity.EntityStatus":"ACTIVE","Registration.RegistrationStatus":"ISSUED","Entity.LegalAddress.City":"Berlin","Entity.LegalForm.EntityLegalFormCode":"TEST"}
             result=join_issuers(db,[row])
             self.assertEqual(result,{"securities":2,"matched":1,"unmatched":1,"issuers":1})
             self.assertEqual(db.execute("SELECT name FROM search_directory").fetchone()[0],"Example AG")
+            self.assertEqual(db.execute("SELECT city,legal_form_code FROM issuers").fetchone(),("Berlin","TEST"))
 
 if __name__=="__main__":
     unittest.main()
