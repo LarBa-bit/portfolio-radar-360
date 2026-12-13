@@ -26,6 +26,8 @@ jobs:
         run: python3 scripts/gleif_bulk_download.py
       - name: Join public security master pilot
         run: python3 scripts/security_master_probe.py
+      - name: Test live issuer search
+        run: python3 scripts/issuer_search.py
   openfigi-pilot:
     runs-on: ubuntu-latest
     timeout-minutes: 5
