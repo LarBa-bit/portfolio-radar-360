@@ -42,6 +42,10 @@ jobs:
         env:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: python3 scripts/sec_profile_probe.py
+      - name: Test filing event normalization
+        run: python3 scripts/test_filing_events.py
+      - name: Normalize SEC filing events
+        run: python3 scripts/filing_events.py
   openfigi-pilot:
     runs-on: ubuntu-latest
     timeout-minutes: 5
