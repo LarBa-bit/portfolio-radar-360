@@ -14,6 +14,7 @@ def main():
             row = db.execute("SELECT name,country,entity_status,registration_status,city,legal_form_code FROM issuers WHERE lei=?", (record["issuer_lei"],)).fetchone()
             record["issuer_details"] = dict(zip(("name","country","entity_status","registration_status","city","legal_form_code"), row)) if row else None
             record["issuer_details_status"] = "found" if row else "missing"
+            record["issuer_aliases"] = [dict(zip(("name","language","kind","normalized"), a)) for a in db.execute("SELECT name,language,kind,normalized FROM issuer_aliases WHERE lei=? ORDER BY name,language,kind",(record["issuer_lei"],))]
     with open("security_master_pilot.json", "w", encoding="utf-8") as f:
         json.dump(records, f, indent=2)
     for record in records:
