@@ -2,10 +2,25 @@ import io
 import sqlite3
 import unittest
 from gleif_search_mapping import ingest
-from issuer_search import search
+from issuer_search import search, stock_evidence
 from gleif_search_join import join_issuers, normalize_name
 
 class TestDirectory(unittest.TestCase):
+    def test_stock_priority(self):
+        with sqlite3.connect(":memory:") as db:
+            a="A"*20
+            b="B"*20
+            ingest(db,io.StringIO(f"ISIN,LEI\nDE0007030009,{a}\nUS0000000001,{b}\n"))
+            base={"Entity.LegalAddress.Country":"DE","Entity.EntityStatus":"ACTIVE","Registration.RegistrationStatus":"ISSUED"}
+            join_issuers(db,[dict(base,LEI=a,**{"Entity.LegalName":"Example Holdings AG"}),dict(base,LEI=b,**{"Entity.LegalName":"Example GmbH"})])
+            evidence={"issuer_lei":a,"issuer_mapping_status":"unique","issuer_details_status":"found","category":"stock","status":"classified","listings":[{"ticker":"EX","exchange_code":"GR"}]}
+            self.assertEqual(stock_evidence([evidence,dict(evidence,issuer_lei=b,category="etp")]),[a])
+            self.assertEqual(stock_evidence([dict(evidence,issuer_mapping_status="ambiguous")]),[])
+            self.assertEqual(stock_evidence([dict(evidence,listings=[])]),[])
+            self.assertEqual([r["lei"] for r in search(db,"example")],[b,a])
+            self.assertEqual([r["lei"] for r in search(db,"example",stock_leis=[a])],[a,b])
+            self.assertEqual([r["lei"] for r in search(db,"US0000000001",stock_leis=[a])],[b])
+
     def test_mapping_and_join(self):
         with sqlite3.connect(":memory:") as db:
             a="A"*20
