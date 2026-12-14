@@ -61,6 +61,44 @@ def structure(html):
     p.feed(html)
     return {"counts":p.counts,"samples":p.samples}
 
+class NoticeBlocks(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.depth=0
+        self.hidden=0
+        self.parts=[]
+        self.blocks=[]
+    def handle_starttag(self,tag,attrs):
+        if tag in ("script","style"):
+            self.hidden+=1
+        if tag=="div":
+            if self.depth:
+                self.depth+=1
+            elif "cmp-text" in dict(attrs).get("class","").split():
+                self.depth=1
+                self.parts=[]
+        if self.depth and tag in ("p","br","li","tr","td"):
+            self.parts.append("\n")
+    def handle_endtag(self,tag):
+        if tag in ("script","style"):
+            self.hidden=max(0,self.hidden-1)
+        if tag=="div" and self.depth:
+            self.depth-=1
+            if not self.depth:
+                self.blocks.append(" ".join("".join(self.parts).split()))
+    def handle_data(self,data):
+        if self.depth and not self.hidden:
+            self.parts.append(data)
+
+def extract_blocks(html):
+    p=NoticeBlocks()
+    p.feed(html)
+    labels=("Date of the transaction","Surname, name","Type of transaction","Date of publication")
+    candidates=[b for b in p.blocks if any(k.casefold() in b.casefold() for k in labels)]
+    single=[b for b in candidates if all(b.casefold().count(k.casefold())==1 for k in labels)]
+    unique=list(dict.fromkeys(single))
+    return {"candidate_blocks":len(candidates),"single_notice_candidates":len(single),"exact_text_duplicates":len(single)-len(unique),"ambiguous_blocks":len(candidates)-len(single),"unique_candidate_blocks":len(unique),"coverage":"unverified","samples":[{"characters":len(b),"isin_mentions":b.count("DE0006231004"),"volume_labels":b.casefold().count("volume of transaction")} for b in unique[:5]]}
+
 def main():
     try:
         with urlopen(Request(URL,headers={"User-Agent":"PortfolioRadar public-source feasibility probe","Accept":"text/html"}),timeout=30) as response:
@@ -74,6 +112,7 @@ def main():
             html=raw.decode(response.headers.get_content_charset() or "utf-8",errors="replace")
             result=inspect(html)
             print("MAR structure: "+json.dumps(structure(html)))
+            print("MAR blocks: "+json.dumps(extract_blocks(html)))
             result["http_status"]=response.status
             result["bytes"]=len(raw)
     except Exception as exc:
