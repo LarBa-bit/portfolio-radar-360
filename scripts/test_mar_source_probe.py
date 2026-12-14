@@ -1,5 +1,5 @@
 import unittest
-from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics
+from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate
 
 class TestProbe(unittest.TestCase):
     def test_visible(self):
@@ -24,6 +24,15 @@ class TestProbe(unittest.TestCase):
         self.assertEqual(r["cycle_candidates"],2)
         self.assertEqual(r["exact_segment_duplicates"],1)
         self.assertEqual(r["rejected_containers"],1)
+    def test_normalization(self):
+        r=normalize_candidate("Date of the transaction: 01.12.2026 ISIN: DE0006231004 Date of publication: 2026-12-02")
+        self.assertEqual(r["transaction_date"],"2026-12-01")
+        self.assertEqual(r["publication_date"],"2026-12-02")
+        self.assertEqual(r["isin"],"DE0006231004")
+        r=normalize_candidate("Date of the transaction: 31.02.2026 DE0006231004 US0378331005")
+        self.assertIsNone(r["transaction_date"])
+        self.assertIsNone(r["isin"])
+        self.assertIsNone(r["publication_date"])
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
