@@ -72,6 +72,8 @@ jobs:
         run: python3 scripts/test_insider_comparison.py
       - name: Test insider anomaly observations
         run: python3 scripts/test_insider_anomalies.py
+      - name: Test insider review status
+        run: python3 scripts/test_insider_review.py
       - name: Test insider storage
         run: python3 scripts/test_insider_store.py
       - name: Test event store
@@ -89,6 +91,7 @@ jobs:
           python3 scripts/insider_company.py
           python3 scripts/insider_comparison.py
           python3 scripts/insider_anomalies.py
+          python3 scripts/insider_review.py
           cd filing-data-checkout
           git add -- public-filings/events.sqlite
           if ! git diff --cached --quiet; then
