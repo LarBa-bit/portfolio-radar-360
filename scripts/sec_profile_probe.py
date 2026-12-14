@@ -4,9 +4,10 @@ import os
 import time
 from pathlib import Path
 from collections import Counter
+from datetime import date, datetime, timezone, timedelta
 from urllib.request import Request, urlopen
 
-def parse(payload, cik):
+def parse(payload, cik, as_of=None):
     if str(payload["cik"]).zfill(10)!=cik:
         raise ValueError("Unexpected CIK")
     recent=payload["filings"]["recent"]
@@ -14,12 +15,20 @@ def parse(payload, cik):
     if len({len(recent[k]) for k in fields})!=1:
         raise ValueError("Inconsistent filing arrays")
     filings=[dict(zip(fields,values)) for values in zip(*(recent[k] for k in fields))]
+    selected=filings[:20]
+    if cik=="0000320193":
+        as_of=as_of or datetime.now(timezone.utc).date()
+        start=as_of-timedelta(days=89)
+        selected=list({r["accessionNumber"]:r for r in selected+[
+            r for r in filings if r["form"] in {"4","4/A"} and start<=date.fromisoformat(r["filingDate"])<=as_of
+        ]}.values())
+        print("SEC history metadata: "+json.dumps({"start":start.isoformat(),"as_of":as_of.isoformat(),"recent_oldest":min((r["filingDate"] for r in filings),default=None),"form4_in_window":sum(r["form"] in {"4","4/A"} and start<=date.fromisoformat(r["filingDate"])<=as_of for r in selected)}))
     return {"cik":cik,"name":payload["name"],"tickers":payload.get("tickers",[]),
             "exchanges":payload.get("exchanges",[]),"sic":payload.get("sic"),
             "sic_description":payload.get("sicDescription"),"addresses":payload.get("addresses",{}),
             "former_names":payload.get("formerNames",[]),"lei":payload.get("lei"),
             "recent_form_counts":dict(Counter(r["form"] for r in filings)),
-            "recent_filings":filings[:20],"identity_verified":False,"source":"SEC submissions"}
+            "recent_filings":selected,"identity_verified":False,"source":"SEC submissions"}
 
 def main():
     agent=os.environ.get("SEC_USER_AGENT","").strip()
