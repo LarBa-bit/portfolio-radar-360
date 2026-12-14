@@ -99,6 +99,25 @@ def extract_blocks(html):
     unique=list(dict.fromkeys(single))
     return {"candidate_blocks":len(candidates),"single_notice_candidates":len(single),"exact_text_duplicates":len(single)-len(unique),"ambiguous_blocks":len(candidates)-len(single),"unique_candidate_blocks":len(unique),"coverage":"unverified","samples":[{"characters":len(b),"isin_mentions":b.count("DE0006231004"),"volume_labels":b.casefold().count("volume of transaction")} for b in unique[:5]]}
 
+def normalize_candidate(segment):
+    # Only extract values with explicit, unambiguous syntax.
+    from datetime import date, datetime
+    def read_date(label):
+        m=re.search(re.escape(label)+r"\s*:?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.\d{4})(?!\d)",segment,re.I)
+        if not m:
+            return None
+        try:
+            v=m.group(1)
+            return (date.fromisoformat(v) if "-" in v else datetime.strptime(v,"%d.%m.%Y").date()).isoformat()
+        except ValueError:
+            return None
+    isins=sorted(set(re.findall(r"\b[A-Z]{2}[A-Z0-9]{9}[0-9]\b",segment)))
+    return {"transaction_date":read_date("Date of the transaction"),"publication_date":read_date("Date of publication"),"isin":isins[0] if len(isins)==1 else None,"isin_candidates":isins,"raw_segment":segment,"boundary_status":"provisional"}
+
+def normalization_summary(segments):
+    rows=[normalize_candidate(s) for s in segments]
+    return {"segments":len(rows),"transaction_dates":sum(r["transaction_date"] is not None for r in rows),"publication_dates":sum(r["publication_date"] is not None for r in rows),"single_isin":sum(r["isin"] is not None for r in rows),"infineon_isin":sum(r["isin"]=="DE0006231004" for r in rows),"date_order_conflicts":sum(bool(r["transaction_date"] and r["publication_date"] and r["transaction_date"]>r["publication_date"]) for r in rows),"assessment":"provisional_only"}
+
 def split_diagnostics(html):
     p=NoticeBlocks()
     p.feed(html)
@@ -123,7 +142,7 @@ def split_diagnostics(html):
             end=matches[i+4].start() if i+4<len(matches) else len(b)
             candidates.append(b[start:end].strip())
     unique=list(dict.fromkeys(candidates))
-    return {"first_label_sequences":sequences,"cycle_candidates":len(candidates),"exact_segment_duplicates":len(candidates)-len(unique),"unique_segments":len(unique),"rejected_containers":rejected,"coverage":"unverified","boundary_status":"provisional","samples":[{"characters":len(b),"isin_mentions":b.count("DE0006231004"),"volume_labels":b.casefold().count("volume of transaction")} for b in unique[:5]]}
+    return {"first_label_sequences":sequences,"cycle_candidates":len(candidates),"exact_segment_duplicates":len(candidates)-len(unique),"unique_segments":len(unique),"rejected_containers":rejected,"coverage":"unverified","boundary_status":"provisional","normalization":normalization_summary(unique),"samples":[{"characters":len(b),"isin_mentions":b.count("DE0006231004"),"volume_labels":b.casefold().count("volume of transaction")} for b in unique[:5]]}
 
 def main():
     try:
