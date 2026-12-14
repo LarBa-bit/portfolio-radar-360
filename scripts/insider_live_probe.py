@@ -3,6 +3,8 @@ import json
 import os
 import re
 import time
+import sqlite3
+from datetime import date, datetime, timezone, timedelta
 from pathlib import Path
 from collections import Counter
 from urllib.request import Request, urlopen
@@ -21,8 +23,19 @@ def main():
     if not agent:
         raise ValueError("SEC_USER_AGENT missing")
     events=json.loads(Path("filing_events_pilot.json").read_text())
-    selected=[e for e in events if e["issuer_id"]=="0000320193" and e["source_form"] in {"4","4/A"}][:5]
-    results=[]
+    as_of=datetime.now(timezone.utc).date()
+    start=as_of-timedelta(days=89)
+    candidates=[e for e in events if e["issuer_id"]=="0000320193" and e["source_form"] in {"4","4/A"} and start<=date.fromisoformat(e["published_date"])<=as_of]
+    known={}
+    path=Path("filing-data-checkout/public-filings/events.sqlite")
+    if path.exists():
+        with sqlite3.connect(f"file:{path}?mode=ro",uri=True) as db:
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='insider_documents'").fetchone():
+                known={k:json.loads(v) for k,v in db.execute("SELECT event_id,payload FROM insider_documents")}
+    cached=[known[e["event_id"]] for e in candidates if e["event_id"] in known]
+    missing=[e for e in candidates if e["event_id"] not in known]
+    selected=missing[:40]
+    results=list(cached)
     for e in selected:
         errors=[]
         for url in urls(e):
@@ -46,8 +59,9 @@ def main():
     Path("insider_live_pilot.json").write_text(json.dumps(results),encoding="utf-8")
     rows=[t for r in results for t in r["transactions"]]
     print("Insider live: "+json.dumps({"requested":len(selected),"parsed":len(results),"transactions":len(rows),"categories":dict(Counter(t["category"] for t in rows))}))
+    print("Insider history coverage: "+json.dumps({"start":start.isoformat(),"as_of":as_of.isoformat(),"discovered":len(candidates),"cached":len(cached),"attempted":len(selected),"downloaded":len(results)-len(cached),"remaining":len(candidates)-len(results),"complete_for_discovered":len(results)==len(candidates)}))
     if not results:
-        raise RuntimeError("No live Form 4 documents parsed")
+        raise RuntimeError("No live or cached Form 4 documents parsed")
 
 if __name__=="__main__":
     main()
