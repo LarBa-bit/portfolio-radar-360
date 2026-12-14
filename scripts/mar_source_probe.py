@@ -99,6 +99,32 @@ def extract_blocks(html):
     unique=list(dict.fromkeys(single))
     return {"candidate_blocks":len(candidates),"single_notice_candidates":len(single),"exact_text_duplicates":len(single)-len(unique),"ambiguous_blocks":len(candidates)-len(single),"unique_candidate_blocks":len(unique),"coverage":"unverified","samples":[{"characters":len(b),"isin_mentions":b.count("DE0006231004"),"volume_labels":b.casefold().count("volume of transaction")} for b in unique[:5]]}
 
+def split_diagnostics(html):
+    p=NoticeBlocks()
+    p.feed(html)
+    labels=("Date of the transaction","Surname, name","Type of transaction","Date of publication")
+    pattern=re.compile("|".join(map(re.escape,labels)),re.I)
+    sequences={}
+    candidates=[]
+    rejected=0
+    for b in p.blocks:
+        matches=list(pattern.finditer(b))
+        if not matches:
+            continue
+        order=[m.group().casefold() for m in matches]
+        signature=" | ".join(order[:4])
+        sequences[signature]=sequences.get(signature,0)+1
+        # Only accept a repeated four-label cycle; do not infer missing fields.
+        if len(order)%4 or set(order[:4])!={k.casefold() for k in labels} or order!=order[:4]*(len(order)//4):
+            rejected+=1
+            continue
+        for i in range(0,len(matches),4):
+            start=matches[i].start()
+            end=matches[i+4].start() if i+4<len(matches) else len(b)
+            candidates.append(b[start:end].strip())
+    unique=list(dict.fromkeys(candidates))
+    return {"first_label_sequences":sequences,"cycle_candidates":len(candidates),"exact_segment_duplicates":len(candidates)-len(unique),"unique_segments":len(unique),"rejected_containers":rejected,"coverage":"unverified","boundary_status":"provisional","samples":[{"characters":len(b),"isin_mentions":b.count("DE0006231004"),"volume_labels":b.casefold().count("volume of transaction")} for b in unique[:5]]}
+
 def main():
     try:
         with urlopen(Request(URL,headers={"User-Agent":"PortfolioRadar public-source feasibility probe","Accept":"text/html"}),timeout=30) as response:
@@ -113,6 +139,7 @@ def main():
             result=inspect(html)
             print("MAR structure: "+json.dumps(structure(html)))
             print("MAR blocks: "+json.dumps(extract_blocks(html)))
+            print("MAR split: "+json.dumps(split_diagnostics(html)))
             result["http_status"]=response.status
             result["bytes"]=len(raw)
     except Exception as exc:
