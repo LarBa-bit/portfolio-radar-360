@@ -56,6 +56,8 @@ jobs:
         run: python3 scripts/insider_live_probe.py
       - name: Test insider holdings analysis
         run: python3 scripts/test_insider_holdings.py
+      - name: Test insider trading patterns
+        run: python3 scripts/test_insider_patterns.py
       - name: Test insider storage
         run: python3 scripts/test_insider_store.py
       - name: Test event store
@@ -74,6 +76,7 @@ jobs:
           python3 scripts/persist_filing_events.py
           python3 scripts/insider_store.py
           python3 scripts/insider_holdings.py
+          python3 scripts/insider_patterns.py
           cd filing-data-checkout
           git add -- public-filings/events.sqlite
           if ! git diff --cached --quiet; then
