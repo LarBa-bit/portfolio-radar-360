@@ -1,5 +1,5 @@
 import unittest
-from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate
+from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin
 
 class TestProbe(unittest.TestCase):
     def test_visible(self):
@@ -33,6 +33,13 @@ class TestProbe(unittest.TestCase):
         self.assertIsNone(r["transaction_date"])
         self.assertIsNone(r["isin"])
         self.assertIsNone(r["publication_date"])
+    def test_checksum_and_dates(self):
+        self.assertTrue(valid_isin("DE0006231004"))
+        self.assertTrue(valid_isin("US0378331005"))
+        self.assertFalse(valid_isin("DE0006231005"))
+        r=normalize_candidate("Date of publication – 2. 12. 2026 DE0006231005")
+        self.assertEqual(r["publication_date"],"2026-12-02")
+        self.assertIsNone(r["isin"])
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
