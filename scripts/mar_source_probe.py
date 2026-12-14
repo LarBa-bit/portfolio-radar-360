@@ -99,24 +99,35 @@ def extract_blocks(html):
     unique=list(dict.fromkeys(single))
     return {"candidate_blocks":len(candidates),"single_notice_candidates":len(single),"exact_text_duplicates":len(single)-len(unique),"ambiguous_blocks":len(candidates)-len(single),"unique_candidate_blocks":len(unique),"coverage":"unverified","samples":[{"characters":len(b),"isin_mentions":b.count("DE0006231004"),"volume_labels":b.casefold().count("volume of transaction")} for b in unique[:5]]}
 
+def valid_isin(value):
+    if not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]",value):
+        return False
+    digits="".join(str(ord(c)-55) if c.isalpha() else c for c in value)
+    return sum(sum(map(int,str(int(c)*(2 if i%2 else 1)))) for i,c in enumerate(reversed(digits)))%10==0
+
+def publication_shape(segment):
+    tail=segment.split("Date of publication",1)[-1][:100]
+    # Log format only, not the original text or personal details.
+    return re.sub(r"[A-Za-z]+","W",re.sub(r"\d","D",tail))[:100]
+
 def normalize_candidate(segment):
     # Only extract values with explicit, unambiguous syntax.
     from datetime import date, datetime
     def read_date(label):
-        m=re.search(re.escape(label)+r"\s*:?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.\d{4})(?!\d)",segment,re.I)
+        m=re.search(re.escape(label)+r"\s*[:–—-]?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\.\s*\d{1,2}\.\s*\d{4})(?!\d)",segment,re.I)
         if not m:
             return None
         try:
-            v=m.group(1)
+            v=re.sub(r"\s+","",m.group(1))
             return (date.fromisoformat(v) if "-" in v else datetime.strptime(v,"%d.%m.%Y").date()).isoformat()
         except ValueError:
             return None
     isins=sorted(set(re.findall(r"\b[A-Z]{2}[A-Z0-9]{9}[0-9]\b",segment)))
-    return {"transaction_date":read_date("Date of the transaction"),"publication_date":read_date("Date of publication"),"isin":isins[0] if len(isins)==1 else None,"isin_candidates":isins,"raw_segment":segment,"boundary_status":"provisional"}
+    return {"transaction_date":read_date("Date of the transaction"),"publication_date":read_date("Date of publication"),"isin":isins[0] if len(isins)==1 and valid_isin(isins[0]) else None,"isin_candidates":isins,"raw_segment":segment,"boundary_status":"provisional"}
 
 def normalization_summary(segments):
     rows=[normalize_candidate(s) for s in segments]
-    return {"segments":len(rows),"transaction_dates":sum(r["transaction_date"] is not None for r in rows),"publication_dates":sum(r["publication_date"] is not None for r in rows),"single_isin":sum(r["isin"] is not None for r in rows),"infineon_isin":sum(r["isin"]=="DE0006231004" for r in rows),"date_order_conflicts":sum(bool(r["transaction_date"] and r["publication_date"] and r["transaction_date"]>r["publication_date"]) for r in rows),"assessment":"provisional_only"}
+    return {"segments":len(rows),"transaction_dates":sum(r["transaction_date"] is not None for r in rows),"publication_dates":sum(r["publication_date"] is not None for r in rows),"single_isin":sum(r["isin"] is not None for r in rows),"infineon_isin":sum(r["isin"]=="DE0006231004" for r in rows),"date_order_conflicts":sum(bool(r["transaction_date"] and r["publication_date"] and r["transaction_date"]>r["publication_date"]) for r in rows),"assessment":"provisional_only","invalid_isin_candidates":sorted({v for r in rows for v in r["isin_candidates"] if not valid_isin(v)}),"other_valid_isins":{v:sum(r["isin"]==v for r in rows) for v in sorted({r["isin"] for r in rows if r["isin"] and r["isin"]!="DE0006231004"})},"unparsed_publication_shapes":sorted({publication_shape(r["raw_segment"]) for r in rows if not r["publication_date"]})[:12]}
 
 def split_diagnostics(html):
     p=NoticeBlocks()
