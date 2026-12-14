@@ -60,6 +60,8 @@ jobs:
         run: python3 scripts/test_insider_patterns.py
       - name: Test insider footnotes
         run: python3 scripts/test_insider_footnotes.py
+      - name: Test company insider activity
+        run: python3 scripts/test_insider_company.py
       - name: Test insider storage
         run: python3 scripts/test_insider_store.py
       - name: Test event store
@@ -80,6 +82,7 @@ jobs:
           python3 scripts/insider_holdings.py
           python3 scripts/insider_patterns.py
           python3 scripts/insider_footnotes.py
+          python3 scripts/insider_company.py
           cd filing-data-checkout
           git add -- public-filings/events.sqlite
           if ! git diff --cached --quiet; then
