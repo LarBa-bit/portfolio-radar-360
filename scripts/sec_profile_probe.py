@@ -18,11 +18,11 @@ def parse(payload, cik, as_of=None):
     selected=filings[:20]
     if cik=="0000320193":
         as_of=as_of or datetime.now(timezone.utc).date()
-        start=as_of-timedelta(days=89)
+        start=as_of-timedelta(days=364)
         selected=list({r["accessionNumber"]:r for r in selected+[
             r for r in filings if r["form"] in {"4","4/A"} and start<=date.fromisoformat(r["filingDate"])<=as_of
         ]}.values())
-        print("SEC history metadata: "+json.dumps({"start":start.isoformat(),"as_of":as_of.isoformat(),"recent_oldest":min((r["filingDate"] for r in filings),default=None),"form4_in_window":sum(r["form"] in {"4","4/A"} and start<=date.fromisoformat(r["filingDate"])<=as_of for r in selected)}))
+        print("SEC history metadata: "+json.dumps({"start":start.isoformat(),"as_of":as_of.isoformat(),"recent_oldest":min((r["filingDate"] for r in filings),default=None),"archive_overlap":any(a.get("filingTo","")>=start.isoformat() and a.get("filingFrom","")<=as_of.isoformat() for a in payload["filings"].get("files",[])),"form4_in_window":sum(r["form"] in {"4","4/A"} and start<=date.fromisoformat(r["filingDate"])<=as_of for r in selected)}))
     return {"cik":cik,"name":payload["name"],"tickers":payload.get("tickers",[]),
             "exchanges":payload.get("exchanges",[]),"sic":payload.get("sic"),
             "sic_description":payload.get("sicDescription"),"addresses":payload.get("addresses",{}),
