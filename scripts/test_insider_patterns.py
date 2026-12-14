@@ -21,5 +21,21 @@ class TestPatterns(unittest.TestCase):
         self.assertEqual(r[0]["distinct_days"],1)
         self.assertFalse(r[0]["cluster_within_3_days"])
 
+    def test_subseries(self):
+        rows=[record("2026-10-01","50"),record("2026-11-17"),record("2026-11-24","10.4"),record("2026-12-02"),record("2026-12-09"),record("2026-12-10","50")]
+        r=patterns(rows)[0]
+        self.assertFalse(r["regular_equal_quantity"])
+        self.assertEqual(len(r["regular_series"]),1)
+        self.assertEqual(r["regular_series"][0]["dates"],["2026-11-17","2026-11-24","2026-12-02","2026-12-09"])
+    def test_plan_separation(self):
+        rows=[record("2026-11-17"),record("2026-11-24",plan="false"),record("2026-12-01")]
+        self.assertEqual(patterns(rows)[0]["regular_series"],[])
+    def test_pause(self):
+        rows=[record(d) for d in ["2026-10-01","2026-10-08","2026-10-15","2026-11-01","2026-11-08","2026-11-15"]]
+        self.assertEqual(len(patterns(rows)[0]["regular_series"]),2)
+    def test_quantity_limit(self):
+        rows=[record("2026-11-17"),record("2026-11-24","10.6"),record("2026-12-01")]
+        self.assertEqual(patterns(rows)[0]["regular_series"],[])
+
 if __name__=="__main__":
     unittest.main()
