@@ -1,5 +1,5 @@
 import unittest
-from mar_source_probe import inspect, structure, extract_blocks
+from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics
 
 class TestProbe(unittest.TestCase):
     def test_visible(self):
@@ -17,6 +17,13 @@ class TestProbe(unittest.TestCase):
         self.assertEqual(r["unique_candidate_blocks"],1)
         self.assertEqual(r["exact_text_duplicates"],1)
         self.assertEqual(r["ambiguous_blocks"],2)
+    def test_cycles(self):
+        notice="<p>Date of the transaction: 2026-01-01</p><p>Surname, name: Example</p><p>Type of transaction: Sale</p><p>Date of publication: 2026-01-02</p>"
+        wrap=lambda s: '<div class="cmp-text">'+s+'</div>'
+        r=split_diagnostics(wrap(notice*2)+wrap(notice+"<p>Surname, name</p>"))
+        self.assertEqual(r["cycle_candidates"],2)
+        self.assertEqual(r["exact_segment_duplicates"],1)
+        self.assertEqual(r["rejected_containers"],1)
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
