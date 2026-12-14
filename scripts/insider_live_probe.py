@@ -24,7 +24,7 @@ def main():
         raise ValueError("SEC_USER_AGENT missing")
     events=json.loads(Path("filing_events_pilot.json").read_text())
     as_of=datetime.now(timezone.utc).date()
-    start=as_of-timedelta(days=89)
+    start=as_of-timedelta(days=364)
     candidates=[e for e in events if e["issuer_id"]=="0000320193" and e["source_form"] in {"4","4/A"} and start<=date.fromisoformat(e["published_date"])<=as_of]
     known={}
     path=Path("filing-data-checkout/public-filings/events.sqlite")
