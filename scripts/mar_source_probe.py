@@ -235,9 +235,26 @@ def financial_structure(rows):
         return [{"shape":k,"count":v} for k,v in sorted(d.items(),key=lambda x:(-x[1],x[0]))[:25]]
     return {"price_shapes":top(counts),"field_sequences":top(multiplicity),"distinct_price_shapes":len(counts)}
 
+def financial_groups(segment):
+    starts=list(re.finditer(r"\bPrice\s*\([^)]{1,40}\)\s*:",segment,re.I))
+    groups=[]
+    for i,m in enumerate(starts):
+        end=starts[i+1].start() if i+1<len(starts) else len(segment)
+        part=segment[m.start():end]
+        fields=financial_fields(part)
+        fields["aggregate_marker"]=bool(re.search(r"\baggregated?\s+(?:No\.|Number)\s+of units",part,re.I))
+        groups.append(fields)
+    return groups
+
+def group_summary(rows):
+    from decimal import Decimal
+    groups=[g for r in rows for g in financial_groups(r["raw_segment"])]
+    differences=[abs(g["price"]*g["units"]-g["volume"]) for g in groups if g["arithmetic_status"]=="numeric_difference"]
+    return {"candidate_groups":len(groups),"aggregate_marked":sum(g["aggregate_marker"] for g in groups),"complete":sum(all(g[k] is not None for k in ("price","units","volume","currency")) for g in groups),"arithmetic":{k:sum(g["arithmetic_status"]==k for g in groups) for k in ("numeric_match","numeric_difference","not_comparable")},"difference_bands":{"up_to_one":sum(d<=Decimal("1") for d in differences),"one_to_hundred":sum(Decimal("1")<d<=Decimal("100") for d in differences),"above_hundred":sum(d>Decimal("100") for d in differences)},"assessment":"candidate_groups_only_no_summing"}
+
 def financial_summary(rows):
     fields=[financial_fields(r["raw_segment"]) for r in rows]
-    return {"price_labels":price_label_summary(rows),"structure":financial_structure(rows),**{k:sum(r[k] is not None for r in fields) for k in ("price","units","volume","currency")},"multiple_fields":sum(bool(r["multiple_fields"]) for r in fields),"arithmetic":{k:sum(r["arithmetic_status"]==k for r in fields) for k in ("numeric_match","numeric_difference","not_comparable")},"assessment":"numeric_only_currency_of_volume_unverified"}
+    return {"price_labels":price_label_summary(rows),"structure":financial_structure(rows),"groups":group_summary(rows),**{k:sum(r[k] is not None for r in fields) for k in ("price","units","volume","currency")},"multiple_fields":sum(bool(r["multiple_fields"]) for r in fields),"arithmetic":{k:sum(r["arithmetic_status"]==k for r in fields) for k in ("numeric_match","numeric_difference","not_comparable")},"assessment":"numeric_only_currency_of_volume_unverified"}
 
 def normalization_summary(segments):
     rows=[normalize_candidate(s) for s in segments]
