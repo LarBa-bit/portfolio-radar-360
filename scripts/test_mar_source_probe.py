@@ -1,5 +1,5 @@
 import unittest
-from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic
+from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category
 
 class TestProbe(unittest.TestCase):
     def test_visible(self):
@@ -51,6 +51,10 @@ class TestProbe(unittest.TestCase):
         self.assertIsNone(r["publication_date"])
         r=normalize_candidate("Date of publication unrelated text: 2026-12-03")
         self.assertIsNone(r["publication_date"])
+    def test_transaction_category(self):
+        for value,expected in [("Purchase","purchase"),("Sale","sale"),("Disposal","disposal_unspecified"),("Acquisition","acquisition_unspecified"),("Sale to cover taxes","tax_related"),("Exercise of options","option_exercise"),("Gift","gift_or_transfer"),("Grant of shares","equity_compensation"),("Sale with unknown conditions","unknown")]:
+            self.assertEqual(transaction_category("Type of transaction: "+value+" Volume of transaction: 100"),expected)
+        self.assertEqual(transaction_category("Sale elsewhere Date of publication: 2026-01-02"),"unknown")
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
