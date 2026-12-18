@@ -169,6 +169,13 @@ class TestProbe(unittest.TestCase):
         self.assertEqual(rows[0]["candidate_id"],prepare_notice_candidates([base])[0]["candidate_id"])
         self.assertEqual(preparation_summary([base,extra])["review_required"],1)
         self.assertEqual(prepare_notice_candidates([base.replace("01-02","01-023")])[0]["status"],"review_required")
+    def test_strict_numeric_boundaries(self):
+        base="Price (EUR): 12.50 No. of units: 100 Volume of transaction: 1250 Euro"
+        self.assertEqual(financial_fields(base)["arithmetic_status"],"numeric_match")
+        for field,original in [("price","12.50"),("units","100"),("volume","1250")]:
+            for invalid in ("1 234","12abc","12/3","12,34","12.3.4"):
+                with self.subTest(field=field,invalid=invalid):
+                    self.assertIsNone(financial_fields(base.replace(original,invalid))[field])
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
