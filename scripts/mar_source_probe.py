@@ -154,9 +154,23 @@ def category_summary(rows):
         bucket[category]=bucket.get(category,0)+1
     return counts
 
+def type_diagnostics(rows):
+    # Bounded vocabulary-only context, without names or numeric values.
+    allowed=set("type of transaction purchase buy sale sell acquisition disposal gift transfer exercise options grant shares stock share award compensation tax taxes cover subscription redemption conversion exchange bond bonds debt instrument financial price volume date publication place trading venue market outside under plan allocation acceptance delivery free charge vesting settlement aggregate aggregated currency total amount number units related to the a an in on at for and or with without as from by".split())
+    counts={}
+    for row in rows:
+        m=re.search(r"Type of transaction(.{0,180})",row["raw_segment"],re.I)
+        if not m:
+            key="[missing label]"
+        else:
+            tokens=re.findall(r"[A-Za-z]+|\d+|[^\w\s]",m.group(1))
+            key=" ".join(t.lower() if t.lower() in allowed else "[number]" if t.isdigit() else t if t in ":;,.()-/" else "[word]" for t in tokens)
+        counts[key]=counts.get(key,0)+1
+    return {"distinct_shapes":len(counts),"examples":[{"shape":k,"count":v} for k,v in sorted(counts.items(),key=lambda x:(-x[1],x[0]))[:20]]}
+
 def normalization_summary(segments):
     rows=[normalize_candidate(s) for s in segments]
-    return {"segments":len(rows),"transaction_categories":category_summary(rows),"transaction_dates":sum(r["transaction_date"] is not None for r in rows),"publication_dates":sum(r["publication_date"] is not None for r in rows),"single_isin":sum(r["isin"] is not None for r in rows),"infineon_isin":sum(r["isin"]=="DE0006231004" for r in rows),"paired_dates":sum(bool(r["transaction_date"] and r["publication_date"]) for r in rows),"missing_date_pairs":sum(not (r["transaction_date"] and r["publication_date"]) for r in rows),"date_order_conflicts":sum(bool(r["transaction_date"] and r["publication_date"] and r["transaction_date"]>r["publication_date"]) for r in rows),"assessment":"provisional_only","invalid_isin_candidates":sorted({v for r in rows for v in r["isin_candidates"] if not valid_isin(v)}),"other_valid_isins":{v:sum(r["isin"]==v for r in rows) for v in sorted({r["isin"] for r in rows if r["isin"] and r["isin"]!="DE0006231004"})},"unparsed_publication_examples":list(dict.fromkeys(publication_diagnostic(r["raw_segment"]) for r in rows if not r["publication_date"]))[:5],"unparsed_publication_shapes":sorted({publication_shape(r["raw_segment"]) for r in rows if not r["publication_date"]})[:12]}
+    return {"segments":len(rows),"transaction_categories":category_summary(rows),"type_diagnostics":type_diagnostics(rows),"transaction_dates":sum(r["transaction_date"] is not None for r in rows),"publication_dates":sum(r["publication_date"] is not None for r in rows),"single_isin":sum(r["isin"] is not None for r in rows),"infineon_isin":sum(r["isin"]=="DE0006231004" for r in rows),"paired_dates":sum(bool(r["transaction_date"] and r["publication_date"]) for r in rows),"missing_date_pairs":sum(not (r["transaction_date"] and r["publication_date"]) for r in rows),"date_order_conflicts":sum(bool(r["transaction_date"] and r["publication_date"] and r["transaction_date"]>r["publication_date"]) for r in rows),"assessment":"provisional_only","invalid_isin_candidates":sorted({v for r in rows for v in r["isin_candidates"] if not valid_isin(v)}),"other_valid_isins":{v:sum(r["isin"]==v for r in rows) for v in sorted({r["isin"] for r in rows if r["isin"] and r["isin"]!="DE0006231004"})},"unparsed_publication_examples":list(dict.fromkeys(publication_diagnostic(r["raw_segment"]) for r in rows if not r["publication_date"]))[:5],"unparsed_publication_shapes":sorted({publication_shape(r["raw_segment"]) for r in rows if not r["publication_date"]})[:12]}
 
 def split_diagnostics(html):
     p=NoticeBlocks()
