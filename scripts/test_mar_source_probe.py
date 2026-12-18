@@ -1,5 +1,5 @@
 import unittest
-from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields, financial_structure, financial_groups, group_summary, reconciliation, exception_diagnostics, volume_number
+from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields, financial_structure, financial_groups, group_summary, reconciliation, exception_diagnostics, volume_number, volume_interpretation
 
 class TestProbe(unittest.TestCase):
     def test_visible(self):
@@ -136,6 +136,15 @@ class TestProbe(unittest.TestCase):
         r=exception_diagnostics(rows)
         self.assertEqual(r["missing_volume_digit_shapes"],{"D2,D3,D2":1,"D4,D2.D2":1})
         self.assertNotIn("345",str(r))
+    def test_volume_interpretation(self):
+        segment="Price (each): 12.34 Euro No. of units: 100 Volume of transaction: 1,234,00 Euro"
+        fields=financial_fields(segment)
+        self.assertIsNone(fields["volume"])
+        self.assertEqual(volume_interpretation(segment,fields),"candidate_numeric_match")
+        for value,status in [("1,234,20 Euro","candidate_within_display_precision"),("1,235,00 Euro","candidate_outside_display_precision"),("1,234,00 USD","currency_unverified"),("1,23.00 Euro","unsupported_format")]:
+            s=segment.replace("1,234,00 Euro",value)
+            self.assertEqual(volume_interpretation(s,financial_fields(s)),status)
+        self.assertIsNone(fields["volume"])
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
