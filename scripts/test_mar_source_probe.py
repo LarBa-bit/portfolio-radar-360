@@ -91,6 +91,15 @@ class TestProbe(unittest.TestCase):
         self.assertNotIn("12",str(r))
         self.assertNotIn("Example",str(r))
         self.assertEqual(r["field_sequences"][0]["shape"].count("price"),2)
+    def test_price_each(self):
+        r=financial_fields("Price (each): 32.50 Euro No. of units: 1,000 Volume of transaction: 32,500.00 Euro")
+        self.assertEqual(r["currency"],"EUR")
+        self.assertEqual(r["arithmetic_status"],"numeric_match")
+        r=financial_fields("Price (each): 32.50 Euro Price (each): unavailable No. of units: 100 Volume of transaction: 3250")
+        self.assertIsNone(r["price"])
+        self.assertIn("price",r["multiple_fields"])
+        self.assertEqual(r["arithmetic_status"],"not_comparable")
+        self.assertIsNone(financial_fields("Price (each): 32,50 Euro")["price"])
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
