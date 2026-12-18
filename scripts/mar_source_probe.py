@@ -300,6 +300,7 @@ def exception_diagnostics(rows):
     def mask(s):
         return " ".join(t.casefold() if t.casefold() in allowed else "[number]" if t.isdigit() else t if t in "€$£¥:;,.()-/" else "[word]" for t in re.findall(r"[A-Za-z]+|\d+|[^\w\s]",s))
     missing={}
+    digit_shapes={}
     aggregate=[]
     for row in rows:
         segment=row["raw_segment"]
@@ -311,11 +312,14 @@ def exception_diagnostics(rows):
                 m=re.search(r"Volume of transaction\s*:",part,re.I)
                 key=mask(part[m.start():m.end()+45]) if m else "[missing label]"
                 missing[key]=missing.get(key,0)+1
+                token=re.match(r"\s*(\d[\d.,]{0,79})(?![\d.,])",part[m.end():]) if m else None
+                shape=re.sub(r"\d+",lambda x:"D"+str(len(x.group())),token.group(1)) if token else "[no bounded numeric token]"
+                digit_shapes[shape]=digit_shapes.get(shape,0)+1
         if reconciliation(segment)["aggregate_status"]=="numeric_difference":
             marked=[g for g in groups if g["aggregate_marker"]][0]
             detail=[g for g in groups if not g["aggregate_marker"]]
             aggregate.append({"units_match":sum(g["units"] for g in detail)==marked["units"],"volume_match":abs(sum(g["volume"] for g in detail)-marked["volume"])<=__import__("decimal").Decimal("0.01"),"detail_count":len(detail)})
-    return {"missing_volume_shapes":missing,"aggregate_differences":aggregate[:20],"assessment":"diagnostic_only"}
+    return {"missing_volume_shapes":missing,"missing_volume_digit_shapes":digit_shapes,"aggregate_differences":aggregate[:20],"assessment":"diagnostic_only"}
 
 def financial_summary(rows):
     fields=[financial_fields(r["raw_segment"]) for r in rows]
