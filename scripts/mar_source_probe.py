@@ -178,13 +178,22 @@ def type_diagnostics(rows):
         counts[key]=counts.get(key,0)+1
     return {"distinct_shapes":len(counts),"examples":[{"shape":k,"count":v} for k,v in sorted(counts.items(),key=lambda x:(-x[1],x[0]))[:20]]}
 
+def volume_number(token):
+    from decimal import Decimal
+    # Preserve established English convention; only accept German when both separators disambiguate.
+    if re.fullmatch(r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?",token):
+        return Decimal(token.replace(",",""))
+    if re.fullmatch(r"\d{1,3}(?:\.\d{3})+,\d+",token):
+        return Decimal(token.replace(".","").replace(",","."))
+    return None
+
 def financial_fields(segment):
     from decimal import Decimal
     # English numeric notation only; do not infer missing currency or aggregate rows.
     number=r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
     patterns={"price":r"\bPrice\s*\(\s*(EUR|EURO|€|USD|US\$|GBP|CHF|JPY|AUD|CAD|HKD|CNY)\s*\)\s*:\s*("+number+r")(?![\d.,])",
               "units":r"\b(?:No\.|Number)\s+of units\s*:\s*("+number+r")(?![\d.,])",
-              "volume":r"\bVolume of transaction\s*:\s*("+number+r")(?![\d.,])"}
+              "volume":r"\bVolume of transaction\s*:\s*(\d[\d.,]*)(?![\d.,A-Za-z])"}
     matches={k:list(re.finditer(p,segment,re.I)) for k,p in patterns.items()}
     suffix=list(re.finditer(r"\bPrice\s*\(\s*each\s*\)\s*:\s*("+number+r")\s+(EUR|EURO|USD|GBP|CHF|JPY|AUD|CAD|HKD|CNY|€)(?![A-Za-z])",segment,re.I))
     price_values=[(m.group(2),m.group(1)) for m in matches["price"]]+[(m.group(1),m.group(2)) for m in suffix]
@@ -193,7 +202,7 @@ def financial_fields(segment):
     result["currency"]=None
     for k,ms in matches.items():
         if k!="price" and len(ms)==1 and label_counts[k]==1:
-            result[k]=Decimal(ms[0].group(1).replace(",",""))
+            result[k]=volume_number(ms[0].group(1)) if k=="volume" else Decimal(ms[0].group(1).replace(",",""))
     if len(price_values)==1 and label_counts["price"]==1:
         amount,currency=price_values[0]
         result["price"]=Decimal(amount.replace(",",""))
@@ -258,8 +267,8 @@ def reconciliation(segment):
     starts=list(re.finditer(r"\bPrice\s*\([^)]{1,40}\)\s*:",segment,re.I))
     for i,g in enumerate(groups):
         part=segment[starts[i].start():starts[i+1].start() if i+1<len(starts) else len(segment)]
-        m=re.search(r"\bVolume of transaction\s*:\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s+(EURO|EUR|USD|GBP|CHF|JPY|AUD|CAD|HKD|CNY|€)(?![A-Za-z])",part,re.I)
-        g["volume_currency"]={"EURO":"EUR","€":"EUR"}.get(m.group(1).upper(),m.group(1).upper()) if m else None
+        m=re.search(r"\bVolume of transaction\s*:\s*(\d[\d.,]*)\s+(EURO|EUR|USD|GBP|CHF|JPY|AUD|CAD|HKD|CNY|€)(?![A-Za-z])",part,re.I)
+        g["volume_currency"]={"EURO":"EUR","€":"EUR"}.get(m.group(2).upper(),m.group(2).upper()) if m and g["volume"] is not None and volume_number(m.group(1))==g["volume"] else None
     rounding={"within_display_precision":0,"outside_display_precision":0}
     for g in groups:
         if g["arithmetic_status"]=="numeric_difference" and g["currency"]==g["volume_currency"]:
