@@ -1,5 +1,5 @@
 import unittest
-from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics
+from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields
 
 class TestProbe(unittest.TestCase):
     def test_visible(self):
@@ -66,6 +66,17 @@ class TestProbe(unittest.TestCase):
         self.assertIn("sale",r["examples"][0]["shape"])
         self.assertNotIn("Example",r["examples"][0]["shape"])
         self.assertNotIn("123",r["examples"][0]["shape"])
+    def test_financial_fields(self):
+        r=financial_fields("Price (EUR): 12.50 No. of units: 1,000 Volume of transaction: 12,500.00")
+        self.assertEqual(r["currency"],"EUR")
+        self.assertEqual(r["units"],1000)
+        self.assertEqual(r["arithmetic_status"],"numeric_match")
+        r=financial_fields("Price (EUR): 12.50 No. of units: 100 Volume of transaction: 10")
+        self.assertEqual(r["arithmetic_status"],"numeric_difference")
+        r=financial_fields("Price (EUR): 12.50 Volume of transaction: 10 Volume of transaction: 20")
+        self.assertIsNone(r["volume"])
+        self.assertEqual(r["arithmetic_status"],"not_comparable")
+        self.assertIsNone(financial_fields("Price (EUR): 12,50")["price"])
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
