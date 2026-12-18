@@ -285,9 +285,32 @@ def reconciliation_summary(rows):
         statuses[k]=statuses.get(k,0)+1
     return {"aggregate_status":statuses,"volume_currency_explicit":sum(r["volume_currency_explicit"] for r in results),"currency_conflicts":sum(r["currency_conflicts"] for r in results),"rounding":{k:sum(r["rounding"][k] for r in results) for k in ("within_display_precision","outside_display_precision")},"missing":{k:sum(r["missing"][k] for r in results) for k in ("price","units","volume","currency","volume_currency")},"assessment":"provisional_reconciliation_no_persistence"}
 
+def exception_diagnostics(rows):
+    # Publish only bounded field shapes and boolean comparisons, not source values.
+    allowed=set("volume of transaction euro eur usd gbp chf jpy aud cad hkd cny not applicable available unknown none nil zero aggregated no number units price each date publication place trading venue n a".split())
+    def mask(s):
+        return " ".join(t.casefold() if t.casefold() in allowed else "[number]" if t.isdigit() else t if t in "€$£¥:;,.()-/" else "[word]" for t in re.findall(r"[A-Za-z]+|\d+|[^\w\s]",s))
+    missing={}
+    aggregate=[]
+    for row in rows:
+        segment=row["raw_segment"]
+        groups=financial_groups(segment)
+        starts=list(re.finditer(r"\bPrice\s*\([^)]{1,40}\)\s*:",segment,re.I))
+        for i,g in enumerate(groups):
+            if g["volume"] is None:
+                part=segment[starts[i].start():starts[i+1].start() if i+1<len(starts) else len(segment)]
+                m=re.search(r"Volume of transaction\s*:",part,re.I)
+                key=mask(part[m.start():m.end()+45]) if m else "[missing label]"
+                missing[key]=missing.get(key,0)+1
+        if reconciliation(segment)["aggregate_status"]=="numeric_difference":
+            marked=[g for g in groups if g["aggregate_marker"]][0]
+            detail=[g for g in groups if not g["aggregate_marker"]]
+            aggregate.append({"units_match":sum(g["units"] for g in detail)==marked["units"],"volume_match":abs(sum(g["volume"] for g in detail)-marked["volume"])<=__import__("decimal").Decimal("0.01"),"detail_count":len(detail)})
+    return {"missing_volume_shapes":missing,"aggregate_differences":aggregate[:20],"assessment":"diagnostic_only"}
+
 def financial_summary(rows):
     fields=[financial_fields(r["raw_segment"]) for r in rows]
-    return {"price_labels":price_label_summary(rows),"structure":financial_structure(rows),"groups":group_summary(rows),"reconciliation":reconciliation_summary(rows),**{k:sum(r[k] is not None for r in fields) for k in ("price","units","volume","currency")},"multiple_fields":sum(bool(r["multiple_fields"]) for r in fields),"arithmetic":{k:sum(r["arithmetic_status"]==k for r in fields) for k in ("numeric_match","numeric_difference","not_comparable")},"assessment":"numeric_only_currency_of_volume_unverified"}
+    return {"price_labels":price_label_summary(rows),"structure":financial_structure(rows),"groups":group_summary(rows),"reconciliation":reconciliation_summary(rows),"exceptions":exception_diagnostics(rows),**{k:sum(r[k] is not None for r in fields) for k in ("price","units","volume","currency")},"multiple_fields":sum(bool(r["multiple_fields"]) for r in fields),"arithmetic":{k:sum(r["arithmetic_status"]==k for r in fields) for k in ("numeric_match","numeric_difference","not_comparable")},"assessment":"numeric_only_currency_of_volume_unverified"}
 
 def normalization_summary(segments):
     rows=[normalize_candidate(s) for s in segments]
