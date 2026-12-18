@@ -401,6 +401,33 @@ def boundary_diagnostics(blocks):
         return [{"shape":k,"count":v} for k,v in sorted(d.items(),key=lambda x:(-x[1],x[0]))[:25]]
     return {"container_prefixes":top(prefixes),"internal_edges":top(internal),"container_tails":top(tails),"internal_edge_count":sum(internal.values()),"assessment":"normalized_text_edges_only"}
 
+def prepare_notice_candidates(segments):
+    import hashlib
+    records=[]
+    for segment in dict.fromkeys(segments):
+        row=normalize_candidate(segment)
+        publications=list(re.finditer(r"\bDate of publication\b[^:]{0,100}:\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.\d{4})(?![\d.-])",segment,re.I))
+        extra=None
+        if len(publications)==1:
+            extra=segment[publications[0].end():].strip()
+        reasons=[]
+        if extra is None or not row["publication_date"]:
+            reasons.append("publication_unverified")
+        elif extra:
+            reasons.append("trailing_context_unassigned")
+        if not row["transaction_date"] or not row["isin"]:
+            reasons.append("identity_fields_incomplete")
+        records.append({"candidate_id":"MAR:infineon:"+hashlib.sha256(segment.encode("utf-8")).hexdigest(),"raw_segment":segment,"trailing_context":extra,"review_reasons":reasons,"status":"review_required" if reasons else "structured_candidate","boundary_status":"provisional"})
+    return records
+
+def preparation_summary(segments):
+    records=prepare_notice_candidates(segments)
+    counts={}
+    for row in records:
+        for reason in row["review_reasons"]:
+            counts[reason]=counts.get(reason,0)+1
+    return {"candidates":len(records),"structured_candidates":sum(r["status"]=="structured_candidate" for r in records),"review_required":sum(r["status"]=="review_required" for r in records),"review_reasons":counts,"unique_candidate_ids":len({r["candidate_id"] for r in records}),"assessment":"content_fingerprint_only_no_persistence"}
+
 def split_diagnostics(html):
     p=NoticeBlocks()
     p.feed(html)
@@ -425,7 +452,7 @@ def split_diagnostics(html):
             end=matches[i+4].start() if i+4<len(matches) else len(b)
             candidates.append(b[start:end].strip())
     unique=list(dict.fromkeys(candidates))
-    return {"first_label_sequences":sequences,"boundary_diagnostics":boundary_diagnostics(p.blocks),"markup_boundary_diagnostics":markup_boundary_diagnostics(html),"cycle_candidates":len(candidates),"exact_segment_duplicates":len(candidates)-len(unique),"unique_segments":len(unique),"rejected_containers":rejected,"coverage":"unverified","boundary_status":"provisional","normalization":normalization_summary(unique),"samples":[{"characters":len(b),"isin_mentions":b.count("DE0006231004"),"volume_labels":b.casefold().count("volume of transaction")} for b in unique[:5]]}
+    return {"first_label_sequences":sequences,"boundary_diagnostics":boundary_diagnostics(p.blocks),"markup_boundary_diagnostics":markup_boundary_diagnostics(html),"cycle_candidates":len(candidates),"exact_segment_duplicates":len(candidates)-len(unique),"unique_segments":len(unique),"rejected_containers":rejected,"coverage":"unverified","boundary_status":"provisional","preparation":preparation_summary(unique),"normalization":normalization_summary(unique),"samples":[{"characters":len(b),"isin_mentions":b.count("DE0006231004"),"volume_labels":b.casefold().count("volume of transaction")} for b in unique[:5]]}
 
 def main():
     try:
