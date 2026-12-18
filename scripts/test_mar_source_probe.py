@@ -1,5 +1,5 @@
 import unittest
-from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields, financial_structure, financial_groups, group_summary, reconciliation, exception_diagnostics, volume_number, volume_interpretation, boundary_diagnostics, markup_boundary_diagnostics
+from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields, financial_structure, financial_groups, group_summary, reconciliation, exception_diagnostics, volume_number, volume_interpretation, boundary_diagnostics, markup_boundary_diagnostics, prepare_notice_candidates, preparation_summary
 
 class TestProbe(unittest.TestCase):
     def test_visible(self):
@@ -156,6 +156,19 @@ class TestProbe(unittest.TestCase):
         r=markup_boundary_diagnostics(html)
         self.assertEqual(r["edge_counts"],{"extra_text_after_date|line_breaks=2":1})
         self.assertNotIn("Example",str(r))
+    def test_prepare_notice_candidates(self):
+        base="Date of the transaction: 2026-01-01 ISIN: DE0006231004 Date of publication: 2026-01-02"
+        extra=base+" Additional context"
+        rows=prepare_notice_candidates([base,extra,base])
+        self.assertEqual(len(rows),2)
+        self.assertEqual(rows[0]["status"],"structured_candidate")
+        self.assertEqual(rows[1]["status"],"review_required")
+        self.assertEqual(rows[1]["trailing_context"],"Additional context")
+        self.assertEqual(rows[1]["raw_segment"],extra)
+        self.assertNotEqual(rows[0]["candidate_id"],rows[1]["candidate_id"])
+        self.assertEqual(rows[0]["candidate_id"],prepare_notice_candidates([base])[0]["candidate_id"])
+        self.assertEqual(preparation_summary([base,extra])["review_required"],1)
+        self.assertEqual(prepare_notice_candidates([base.replace("01-02","01-023")])[0]["status"],"review_required")
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
