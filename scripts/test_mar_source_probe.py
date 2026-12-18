@@ -1,5 +1,5 @@
 import unittest
-from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields, financial_structure, financial_groups, group_summary, reconciliation, exception_diagnostics, volume_number, volume_interpretation
+from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields, financial_structure, financial_groups, group_summary, reconciliation, exception_diagnostics, volume_number, volume_interpretation, boundary_diagnostics
 
 class TestProbe(unittest.TestCase):
     def test_visible(self):
@@ -145,6 +145,12 @@ class TestProbe(unittest.TestCase):
             s=segment.replace("1,234,00 Euro",value)
             self.assertEqual(volume_interpretation(s,financial_fields(s)),status)
         self.assertIsNone(fields["volume"])
+    def test_boundary_diagnostics(self):
+        r=boundary_diagnostics(["Example Date of the transaction: 2026-01-01 Date of publication: 2026-01-02 Date of the transaction: 2026-02-01"])
+        self.assertEqual(r["internal_edge_count"],1)
+        self.assertEqual(r["container_prefixes"],[{"shape":"[word]","count":1}])
+        self.assertNotIn("Example",str(r))
+        self.assertNotIn("2026",str(r))
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
