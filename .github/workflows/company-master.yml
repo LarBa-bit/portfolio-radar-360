@@ -125,5 +125,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test MAR source probe
         run: python3 scripts/test_mar_source_probe.py
+      - name: Test MAR candidate storage
+        run: python3 scripts/test_mar_store.py
       - name: Probe public Infineon source
         run: python3 scripts/mar_source_probe.py
