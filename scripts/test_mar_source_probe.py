@@ -55,6 +55,9 @@ class TestProbe(unittest.TestCase):
         for value,expected in [("Purchase","purchase"),("Sale","sale"),("Disposal","disposal_unspecified"),("Acquisition","acquisition_unspecified"),("Sale to cover taxes","tax_related"),("Exercise of options","option_exercise"),("Gift","gift_or_transfer"),("Grant of shares","equity_compensation"),("Sale with unknown conditions","unknown")]:
             self.assertEqual(transaction_category("Type of transaction: "+value+" Volume of transaction: 100"),expected)
         self.assertEqual(transaction_category("Sale elsewhere Date of publication: 2026-01-02"),"unknown")
+    def test_contextual_types(self):
+        for value,expected in [("Sale","sale"),("Purchase","purchase"),("Sale of shares as part of the performance share plan to cover tax and duties","tax_related"),("Purchase of shares through the exercise of stock options","option_exercise"),("Transfer of shares as part of the performance share plan","plan_transfer"),("Sale of shares for unknown reasons","unknown")]:
+            self.assertEqual(transaction_category("Type of transaction: "+value+" Price (EUR): 12.50 Volume of transaction: 100"),expected)
     def test_type_diagnostics(self):
         rows=[{"raw_segment":"Type of transaction: Sale Example 123 Volume of transaction"}]*2
         r=type_diagnostics(rows)
