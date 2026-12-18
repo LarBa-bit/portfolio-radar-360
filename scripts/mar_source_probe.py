@@ -294,6 +294,28 @@ def reconciliation_summary(rows):
         statuses[k]=statuses.get(k,0)+1
     return {"aggregate_status":statuses,"volume_currency_explicit":sum(r["volume_currency_explicit"] for r in results),"currency_conflicts":sum(r["currency_conflicts"] for r in results),"rounding":{k:sum(r["rounding"][k] for r in results) for k in ("within_display_precision","outside_display_precision")},"missing":{k:sum(r["missing"][k] for r in results) for k in ("price","units","volume","currency","volume_currency")},"assessment":"provisional_reconciliation_no_persistence"}
 
+def volume_interpretation(part, fields):
+    from decimal import Decimal
+    if fields["volume"] is not None:
+        return "not_needed"
+    if fields["multiple_fields"] or fields["price"] is None or fields["units"] is None:
+        return "insufficient_context"
+    m=re.search(r"\bVolume of transaction\s*:\s*(\d{1,3}(?:,\d{3})+,\d{2})\s+(EURO|EUR|USD|GBP|CHF|JPY|AUD|CAD|HKD|CNY|€)(?![A-Za-z0-9])",part,re.I)
+    if not m:
+        return "unsupported_format"
+    currency={"EURO":"EUR","€":"EUR"}.get(m.group(2).upper(),m.group(2).upper())
+    if currency!=fields["currency"]:
+        return "currency_unverified"
+    integer,fraction=m.group(1).rsplit(",",1)
+    candidate=Decimal(integer.replace(",","")+"."+fraction)
+    delta=abs(fields["price"]*fields["units"]-candidate)
+    tolerance=Decimal(10)**fields["price"].as_tuple().exponent*fields["units"]/2+Decimal("0.005")
+    if delta<=Decimal("0.01"):
+        return "candidate_numeric_match"
+    if delta<=tolerance:
+        return "candidate_within_display_precision"
+    return "candidate_outside_display_precision"
+
 def exception_diagnostics(rows):
     # Publish only bounded field shapes and boolean comparisons, not source values.
     allowed=set("volume of transaction euro eur usd gbp chf jpy aud cad hkd cny not applicable available unknown none nil zero aggregated no number units price each date publication place trading venue n a".split())
@@ -301,6 +323,7 @@ def exception_diagnostics(rows):
         return " ".join(t.casefold() if t.casefold() in allowed else "[number]" if t.isdigit() else t if t in "€$£¥:;,.()-/" else "[word]" for t in re.findall(r"[A-Za-z]+|\d+|[^\w\s]",s))
     missing={}
     digit_shapes={}
+    interpretations={}
     aggregate=[]
     for row in rows:
         segment=row["raw_segment"]
@@ -315,11 +338,13 @@ def exception_diagnostics(rows):
                 token=re.match(r"\s*(\d[\d.,]{0,79})(?![\d.,])",part[m.end():]) if m else None
                 shape=re.sub(r"\d+",lambda x:"D"+str(len(x.group())),token.group(1)) if token else "[no bounded numeric token]"
                 digit_shapes[shape]=digit_shapes.get(shape,0)+1
+                status=volume_interpretation(part,g)
+                interpretations[status]=interpretations.get(status,0)+1
         if reconciliation(segment)["aggregate_status"]=="numeric_difference":
             marked=[g for g in groups if g["aggregate_marker"]][0]
             detail=[g for g in groups if not g["aggregate_marker"]]
             aggregate.append({"units_match":sum(g["units"] for g in detail)==marked["units"],"volume_match":abs(sum(g["volume"] for g in detail)-marked["volume"])<=__import__("decimal").Decimal("0.01"),"detail_count":len(detail)})
-    return {"missing_volume_shapes":missing,"missing_volume_digit_shapes":digit_shapes,"aggregate_differences":aggregate[:20],"assessment":"diagnostic_only"}
+    return {"missing_volume_shapes":missing,"missing_volume_digit_shapes":digit_shapes,"volume_interpretations":interpretations,"aggregate_differences":aggregate[:20],"assessment":"diagnostic_only"}
 
 def financial_summary(rows):
     fields=[financial_fields(r["raw_segment"]) for r in rows]
