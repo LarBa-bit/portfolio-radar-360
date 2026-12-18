@@ -1,5 +1,5 @@
 import unittest
-from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields, financial_structure, financial_groups, group_summary, reconciliation, exception_diagnostics, volume_number, volume_interpretation, boundary_diagnostics
+from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields, financial_structure, financial_groups, group_summary, reconciliation, exception_diagnostics, volume_number, volume_interpretation, boundary_diagnostics, markup_boundary_diagnostics
 
 class TestProbe(unittest.TestCase):
     def test_visible(self):
@@ -151,6 +151,11 @@ class TestProbe(unittest.TestCase):
         self.assertEqual(r["container_prefixes"],[{"shape":"[word]","count":1}])
         self.assertNotIn("Example",str(r))
         self.assertNotIn("2026",str(r))
+    def test_markup_boundary_diagnostics(self):
+        html='<div class="cmp-text"><p>Date of the transaction: 2026-01-01</p><p>Date of publication: 2026-01-02</p><p>Example</p><p>Date of the transaction: 2026-02-01</p></div>'
+        r=markup_boundary_diagnostics(html)
+        self.assertEqual(r["edge_counts"],{"extra_text_after_date|line_breaks=2":1})
+        self.assertNotIn("Example",str(r))
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
