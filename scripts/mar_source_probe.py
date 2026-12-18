@@ -174,9 +174,34 @@ def type_diagnostics(rows):
         counts[key]=counts.get(key,0)+1
     return {"distinct_shapes":len(counts),"examples":[{"shape":k,"count":v} for k,v in sorted(counts.items(),key=lambda x:(-x[1],x[0]))[:20]]}
 
+def financial_fields(segment):
+    from decimal import Decimal
+    # English numeric notation only; do not infer missing currency or aggregate rows.
+    number=r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
+    patterns={"price":r"\bPrice\s*\(([A-Z]{3})\)\s*:\s*("+number+r")(?![\d.,])",
+              "units":r"\b(?:No\.|Number)\s+of units\s*:\s*("+number+r")(?![\d.,])",
+              "volume":r"\bVolume of transaction\s*:\s*("+number+r")(?![\d.,])"}
+    matches={k:list(re.finditer(p,segment,re.I)) for k,p in patterns.items()}
+    result={k:None for k in patterns}
+    result["currency"]=None
+    for k,ms in matches.items():
+        if len(ms)==1:
+            result[k]=Decimal(ms[0].group(2 if k=="price" else 1).replace(",",""))
+            if k=="price":
+                result["currency"]=ms[0].group(1).upper()
+    result["multiple_fields"]=[k for k,ms in matches.items() if len(ms)>1]
+    result["arithmetic_status"]="not_comparable"
+    if not result["multiple_fields"] and all(result[k] is not None for k in patterns):
+        result["arithmetic_status"]="numeric_match" if abs(result["price"]*result["units"]-result["volume"])<=Decimal("0.01") else "numeric_difference"
+    return result
+
+def financial_summary(rows):
+    fields=[financial_fields(r["raw_segment"]) for r in rows]
+    return {**{k:sum(r[k] is not None for r in fields) for k in ("price","units","volume","currency")},"multiple_fields":sum(bool(r["multiple_fields"]) for r in fields),"arithmetic":{k:sum(r["arithmetic_status"]==k for r in fields) for k in ("numeric_match","numeric_difference","not_comparable")},"assessment":"numeric_only_currency_of_volume_unverified"}
+
 def normalization_summary(segments):
     rows=[normalize_candidate(s) for s in segments]
-    return {"segments":len(rows),"transaction_categories":category_summary(rows),"type_diagnostics":type_diagnostics(rows),"transaction_dates":sum(r["transaction_date"] is not None for r in rows),"publication_dates":sum(r["publication_date"] is not None for r in rows),"single_isin":sum(r["isin"] is not None for r in rows),"infineon_isin":sum(r["isin"]=="DE0006231004" for r in rows),"paired_dates":sum(bool(r["transaction_date"] and r["publication_date"]) for r in rows),"missing_date_pairs":sum(not (r["transaction_date"] and r["publication_date"]) for r in rows),"date_order_conflicts":sum(bool(r["transaction_date"] and r["publication_date"] and r["transaction_date"]>r["publication_date"]) for r in rows),"assessment":"provisional_only","invalid_isin_candidates":sorted({v for r in rows for v in r["isin_candidates"] if not valid_isin(v)}),"other_valid_isins":{v:sum(r["isin"]==v for r in rows) for v in sorted({r["isin"] for r in rows if r["isin"] and r["isin"]!="DE0006231004"})},"unparsed_publication_examples":list(dict.fromkeys(publication_diagnostic(r["raw_segment"]) for r in rows if not r["publication_date"]))[:5],"unparsed_publication_shapes":sorted({publication_shape(r["raw_segment"]) for r in rows if not r["publication_date"]})[:12]}
+    return {"segments":len(rows),"transaction_categories":category_summary(rows),"type_diagnostics":type_diagnostics(rows),"unknown_type_diagnostics":type_diagnostics([r for r in rows if transaction_category(r["raw_segment"])=="unknown"]),"financial_fields":financial_summary(rows),"transaction_dates":sum(r["transaction_date"] is not None for r in rows),"publication_dates":sum(r["publication_date"] is not None for r in rows),"single_isin":sum(r["isin"] is not None for r in rows),"infineon_isin":sum(r["isin"]=="DE0006231004" for r in rows),"paired_dates":sum(bool(r["transaction_date"] and r["publication_date"]) for r in rows),"missing_date_pairs":sum(not (r["transaction_date"] and r["publication_date"]) for r in rows),"date_order_conflicts":sum(bool(r["transaction_date"] and r["publication_date"] and r["transaction_date"]>r["publication_date"]) for r in rows),"assessment":"provisional_only","invalid_isin_candidates":sorted({v for r in rows for v in r["isin_candidates"] if not valid_isin(v)}),"other_valid_isins":{v:sum(r["isin"]==v for r in rows) for v in sorted({r["isin"] for r in rows if r["isin"] and r["isin"]!="DE0006231004"})},"unparsed_publication_examples":list(dict.fromkeys(publication_diagnostic(r["raw_segment"]) for r in rows if not r["publication_date"]))[:5],"unparsed_publication_shapes":sorted({publication_shape(r["raw_segment"]) for r in rows if not r["publication_date"]})[:12]}
 
 def split_diagnostics(html):
     p=NoticeBlocks()
