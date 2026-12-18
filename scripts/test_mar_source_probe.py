@@ -1,5 +1,5 @@
 import unittest
-from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields
+from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields, financial_structure
 
 class TestProbe(unittest.TestCase):
     def test_visible(self):
@@ -83,6 +83,14 @@ class TestProbe(unittest.TestCase):
         self.assertIsNone(financial_fields("Price (XYZ): 12.50")["price"])
         self.assertEqual(transaction_category("Type of transaction: Transfer of shares as part of a scheme Price (Euro): 12.50"),"share_transfer_unspecified")
         self.assertEqual(transaction_category("Type of transaction: Sale of the shares received as part of a scheme, required to cover tax and duties Price (Euro): 12.50"),"tax_related")
+    def test_financial_structure(self):
+        rows=[{"raw_segment":"Price (per share): 12.50 EUR No. of units: 100 Volume of transaction: 1250 Price (per share): 13.00 EUR Example"}]
+        r=financial_structure(rows)
+        self.assertIn("per share",r["price_shapes"][0]["shape"])
+        self.assertIn("eur",r["price_shapes"][0]["shape"])
+        self.assertNotIn("12",str(r))
+        self.assertNotIn("Example",str(r))
+        self.assertEqual(r["field_sequences"][0]["shape"].count("price"),2)
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
