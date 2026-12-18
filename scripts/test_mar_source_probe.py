@@ -1,5 +1,5 @@
 import unittest
-from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields, financial_structure, financial_groups, group_summary, reconciliation, exception_diagnostics
+from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields, financial_structure, financial_groups, group_summary, reconciliation, exception_diagnostics, volume_number
 
 class TestProbe(unittest.TestCase):
     def test_visible(self):
@@ -122,6 +122,15 @@ class TestProbe(unittest.TestCase):
         self.assertNotIn("Example",str(r))
         segment="Price (each): 10.00 Euro No. of units: 100 Volume of transaction: 1000 Euro Price (each): 10.00 Euro Aggregated No. of units: 200 Volume of transaction: 1000 Euro"
         self.assertEqual(exception_diagnostics([{"raw_segment":segment}])["aggregate_differences"],[{"units_match":False,"volume_match":True,"detail_count":1}])
+    def test_volume_number(self):
+        from decimal import Decimal
+        self.assertEqual(volume_number("12.500,50"),Decimal("12500.50"))
+        self.assertEqual(volume_number("12,500.50"),Decimal("12500.50"))
+        self.assertIsNone(volume_number("12,500,50"))
+        self.assertIsNone(volume_number("12,50"))
+        segment="Price (each): 12.50 Euro No. of units: 1,000 Volume of transaction: 12.500,00 Euro"
+        self.assertEqual(financial_fields(segment)["arithmetic_status"],"numeric_match")
+        self.assertEqual(reconciliation(segment)["volume_currency_explicit"],1)
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
