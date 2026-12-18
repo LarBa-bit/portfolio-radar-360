@@ -121,7 +121,11 @@ def normalize_candidate(segment):
     # Only extract values with explicit, unambiguous syntax.
     from datetime import date, datetime
     def read_date(label):
-        m=re.search(re.escape(label)+r"\s*[:–—-]?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\.\s*\d{1,2}\.\s*\d{4})(?!\d)",segment,re.I)
+        prefix=re.escape(label)
+        if label=="Date of publication":
+            prefix+=r"(?:\s+on\s+the\s+[A-Za-z]+\s+[A-Za-z]+\s+website\s*:|\s+on\s+website\s*:)? "
+            prefix=prefix.rstrip()
+        m=re.search(prefix+r"\s*[:–—-]?\s*(\d{4}-\d{2}-\d{2}|\d{1,2}\.\s*\d{1,2}\.\s*\d{4})(?!\d)",segment,re.I)
         if not m:
             return None
         try:
@@ -134,7 +138,7 @@ def normalize_candidate(segment):
 
 def normalization_summary(segments):
     rows=[normalize_candidate(s) for s in segments]
-    return {"segments":len(rows),"transaction_dates":sum(r["transaction_date"] is not None for r in rows),"publication_dates":sum(r["publication_date"] is not None for r in rows),"single_isin":sum(r["isin"] is not None for r in rows),"infineon_isin":sum(r["isin"]=="DE0006231004" for r in rows),"date_order_conflicts":sum(bool(r["transaction_date"] and r["publication_date"] and r["transaction_date"]>r["publication_date"]) for r in rows),"assessment":"provisional_only","invalid_isin_candidates":sorted({v for r in rows for v in r["isin_candidates"] if not valid_isin(v)}),"other_valid_isins":{v:sum(r["isin"]==v for r in rows) for v in sorted({r["isin"] for r in rows if r["isin"] and r["isin"]!="DE0006231004"})},"unparsed_publication_examples":list(dict.fromkeys(publication_diagnostic(r["raw_segment"]) for r in rows if not r["publication_date"]))[:5],"unparsed_publication_shapes":sorted({publication_shape(r["raw_segment"]) for r in rows if not r["publication_date"]})[:12]}
+    return {"segments":len(rows),"transaction_dates":sum(r["transaction_date"] is not None for r in rows),"publication_dates":sum(r["publication_date"] is not None for r in rows),"single_isin":sum(r["isin"] is not None for r in rows),"infineon_isin":sum(r["isin"]=="DE0006231004" for r in rows),"paired_dates":sum(bool(r["transaction_date"] and r["publication_date"]) for r in rows),"missing_date_pairs":sum(not (r["transaction_date"] and r["publication_date"]) for r in rows),"date_order_conflicts":sum(bool(r["transaction_date"] and r["publication_date"] and r["transaction_date"]>r["publication_date"]) for r in rows),"assessment":"provisional_only","invalid_isin_candidates":sorted({v for r in rows for v in r["isin_candidates"] if not valid_isin(v)}),"other_valid_isins":{v:sum(r["isin"]==v for r in rows) for v in sorted({r["isin"] for r in rows if r["isin"] and r["isin"]!="DE0006231004"})},"unparsed_publication_examples":list(dict.fromkeys(publication_diagnostic(r["raw_segment"]) for r in rows if not r["publication_date"]))[:5],"unparsed_publication_shapes":sorted({publication_shape(r["raw_segment"]) for r in rows if not r["publication_date"]})[:12]}
 
 def split_diagnostics(html):
     p=NoticeBlocks()
