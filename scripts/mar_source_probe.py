@@ -354,6 +354,28 @@ def normalization_summary(segments):
     rows=[normalize_candidate(s) for s in segments]
     return {"segments":len(rows),"transaction_categories":category_summary(rows),"type_diagnostics":type_diagnostics(rows),"unknown_type_diagnostics":type_diagnostics([r for r in rows if transaction_category(r["raw_segment"])=="unknown"]),"financial_fields":financial_summary(rows),"transaction_dates":sum(r["transaction_date"] is not None for r in rows),"publication_dates":sum(r["publication_date"] is not None for r in rows),"single_isin":sum(r["isin"] is not None for r in rows),"infineon_isin":sum(r["isin"]=="DE0006231004" for r in rows),"paired_dates":sum(bool(r["transaction_date"] and r["publication_date"]) for r in rows),"missing_date_pairs":sum(not (r["transaction_date"] and r["publication_date"]) for r in rows),"date_order_conflicts":sum(bool(r["transaction_date"] and r["publication_date"] and r["transaction_date"]>r["publication_date"]) for r in rows),"assessment":"provisional_only","invalid_isin_candidates":sorted({v for r in rows for v in r["isin_candidates"] if not valid_isin(v)}),"other_valid_isins":{v:sum(r["isin"]==v for r in rows) for v in sorted({r["isin"] for r in rows if r["isin"] and r["isin"]!="DE0006231004"})},"unparsed_publication_examples":list(dict.fromkeys(publication_diagnostic(r["raw_segment"]) for r in rows if not r["publication_date"]))[:5],"unparsed_publication_shapes":sorted({publication_shape(r["raw_segment"]) for r in rows if not r["publication_date"]})[:12]}
 
+def boundary_diagnostics(blocks):
+    # Inspect normalized text edges without exposing names, dates or amounts.
+    allowed=set("date of the transaction publication on website surname name type price volume units place trading venue isin financial instrument identification code position reason notification initial amendment correction managers transactions".split())
+    def mask(value):
+        return " ".join(t.casefold() if t.casefold() in allowed else "[number]" if t.isdigit() else t if t in ":;,.()-/" else "[word]" for t in re.findall(r"[A-Za-z]+|\d+|[^\w\s]",value))
+    prefixes={}
+    internal={}
+    tails={}
+    def add(target,key):
+        target[key]=target.get(key,0)+1
+    for block in blocks:
+        starts=list(re.finditer(r"Date of the transaction",block,re.I))
+        if not starts:
+            continue
+        add(prefixes,mask(block[max(0,starts[0].start()-100):starts[0].start()]) or "[empty]")
+        for m in starts[1:]:
+            add(internal,mask(block[max(0,m.start()-100):m.start()]) or "[empty]")
+        add(tails,mask(block[-100:]) or "[empty]")
+    def top(d):
+        return [{"shape":k,"count":v} for k,v in sorted(d.items(),key=lambda x:(-x[1],x[0]))[:25]]
+    return {"container_prefixes":top(prefixes),"internal_edges":top(internal),"container_tails":top(tails),"internal_edge_count":sum(internal.values()),"assessment":"normalized_text_edges_only"}
+
 def split_diagnostics(html):
     p=NoticeBlocks()
     p.feed(html)
@@ -378,7 +400,7 @@ def split_diagnostics(html):
             end=matches[i+4].start() if i+4<len(matches) else len(b)
             candidates.append(b[start:end].strip())
     unique=list(dict.fromkeys(candidates))
-    return {"first_label_sequences":sequences,"cycle_candidates":len(candidates),"exact_segment_duplicates":len(candidates)-len(unique),"unique_segments":len(unique),"rejected_containers":rejected,"coverage":"unverified","boundary_status":"provisional","normalization":normalization_summary(unique),"samples":[{"characters":len(b),"isin_mentions":b.count("DE0006231004"),"volume_labels":b.casefold().count("volume of transaction")} for b in unique[:5]]}
+    return {"first_label_sequences":sequences,"boundary_diagnostics":boundary_diagnostics(p.blocks),"cycle_candidates":len(candidates),"exact_segment_duplicates":len(candidates)-len(unique),"unique_segments":len(unique),"rejected_containers":rejected,"coverage":"unverified","boundary_status":"provisional","normalization":normalization_summary(unique),"samples":[{"characters":len(b),"isin_mentions":b.count("DE0006231004"),"volume_labels":b.casefold().count("volume of transaction")} for b in unique[:5]]}
 
 def main():
     try:
