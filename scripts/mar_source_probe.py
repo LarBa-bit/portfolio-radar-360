@@ -149,6 +149,10 @@ def transaction_category(segment):
         return "option_exercise"
     if re.fullmatch(r"transfer of shares as .{1,100}(?:share plan|stock option plan|stock award plan)",value):
         return "plan_transfer"
+    if re.fullmatch(r"transfer of shares as .{1,100}",value):
+        return "share_transfer_unspecified"
+    if re.fullmatch(r"sale of the shares .{1,120} to cover tax(?:es)?(?: and [a-z -]{1,40})?",value):
+        return "tax_related"
     return categories.get(value,"unknown")
 
 def category_summary(rows):
@@ -178,7 +182,7 @@ def financial_fields(segment):
     from decimal import Decimal
     # English numeric notation only; do not infer missing currency or aggregate rows.
     number=r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
-    patterns={"price":r"\bPrice\s*\(([A-Z]{3})\)\s*:\s*("+number+r")(?![\d.,])",
+    patterns={"price":r"\bPrice\s*\(\s*(EUR|EURO|€|USD|US\$|GBP|CHF|JPY|AUD|CAD|HKD|CNY)\s*\)\s*:\s*("+number+r")(?![\d.,])",
               "units":r"\b(?:No\.|Number)\s+of units\s*:\s*("+number+r")(?![\d.,])",
               "volume":r"\bVolume of transaction\s*:\s*("+number+r")(?![\d.,])"}
     matches={k:list(re.finditer(p,segment,re.I)) for k,p in patterns.items()}
@@ -188,16 +192,27 @@ def financial_fields(segment):
         if len(ms)==1:
             result[k]=Decimal(ms[0].group(2 if k=="price" else 1).replace(",",""))
             if k=="price":
-                result["currency"]=ms[0].group(1).upper()
+                currency=ms[0].group(1).upper()
+                result["currency"]={"EURO":"EUR","€":"EUR","US$":"USD"}.get(currency,currency)
     result["multiple_fields"]=[k for k,ms in matches.items() if len(ms)>1]
     result["arithmetic_status"]="not_comparable"
     if not result["multiple_fields"] and all(result[k] is not None for k in patterns):
         result["arithmetic_status"]="numeric_match" if abs(result["price"]*result["units"]-result["volume"])<=Decimal("0.01") else "numeric_difference"
     return result
 
+def price_label_summary(rows):
+    counts={}
+    for r in rows:
+        labels=re.findall(r"\bPrice\s*\(([^)]{1,20})\)\s*:",r["raw_segment"],re.I)
+        for label in labels:
+            value=label.strip().upper()
+            key=value if value in {"EUR","EURO","€","USD","US$","GBP","CHF","JPY","AUD","CAD","HKD","CNY"} else "[other]"
+            counts[key]=counts.get(key,0)+1
+    return counts
+
 def financial_summary(rows):
     fields=[financial_fields(r["raw_segment"]) for r in rows]
-    return {**{k:sum(r[k] is not None for r in fields) for k in ("price","units","volume","currency")},"multiple_fields":sum(bool(r["multiple_fields"]) for r in fields),"arithmetic":{k:sum(r["arithmetic_status"]==k for r in fields) for k in ("numeric_match","numeric_difference","not_comparable")},"assessment":"numeric_only_currency_of_volume_unverified"}
+    return {"price_labels":price_label_summary(rows),**{k:sum(r[k] is not None for r in fields) for k in ("price","units","volume","currency")},"multiple_fields":sum(bool(r["multiple_fields"]) for r in fields),"arithmetic":{k:sum(r["arithmetic_status"]==k for r in fields) for k in ("numeric_match","numeric_difference","not_comparable")},"assessment":"numeric_only_currency_of_volume_unverified"}
 
 def normalization_summary(segments):
     rows=[normalize_candidate(s) for s in segments]
