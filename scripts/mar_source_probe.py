@@ -68,6 +68,7 @@ class NoticeBlocks(HTMLParser):
         self.hidden=0
         self.parts=[]
         self.blocks=[]
+        self.raw_blocks=[]
     def handle_starttag(self,tag,attrs):
         if tag in ("script","style"):
             self.hidden+=1
@@ -85,6 +86,7 @@ class NoticeBlocks(HTMLParser):
         if tag=="div" and self.depth:
             self.depth-=1
             if not self.depth:
+                self.raw_blocks.append("".join(self.parts))
                 self.blocks.append(" ".join("".join(self.parts).split()))
     def handle_data(self,data):
         if self.depth and not self.hidden:
@@ -354,6 +356,29 @@ def normalization_summary(segments):
     rows=[normalize_candidate(s) for s in segments]
     return {"segments":len(rows),"transaction_categories":category_summary(rows),"type_diagnostics":type_diagnostics(rows),"unknown_type_diagnostics":type_diagnostics([r for r in rows if transaction_category(r["raw_segment"])=="unknown"]),"financial_fields":financial_summary(rows),"transaction_dates":sum(r["transaction_date"] is not None for r in rows),"publication_dates":sum(r["publication_date"] is not None for r in rows),"single_isin":sum(r["isin"] is not None for r in rows),"infineon_isin":sum(r["isin"]=="DE0006231004" for r in rows),"paired_dates":sum(bool(r["transaction_date"] and r["publication_date"]) for r in rows),"missing_date_pairs":sum(not (r["transaction_date"] and r["publication_date"]) for r in rows),"date_order_conflicts":sum(bool(r["transaction_date"] and r["publication_date"] and r["transaction_date"]>r["publication_date"]) for r in rows),"assessment":"provisional_only","invalid_isin_candidates":sorted({v for r in rows for v in r["isin_candidates"] if not valid_isin(v)}),"other_valid_isins":{v:sum(r["isin"]==v for r in rows) for v in sorted({r["isin"] for r in rows if r["isin"] and r["isin"]!="DE0006231004"})},"unparsed_publication_examples":list(dict.fromkeys(publication_diagnostic(r["raw_segment"]) for r in rows if not r["publication_date"]))[:5],"unparsed_publication_shapes":sorted({publication_shape(r["raw_segment"]) for r in rows if not r["publication_date"]})[:12]}
 
+def markup_boundary_diagnostics(html):
+    p=NoticeBlocks()
+    p.feed(html)
+    counts={}
+    for raw in p.raw_blocks:
+        starts=list(re.finditer(r"Date\s+of\s+the\s+transaction",raw,re.I))
+        for i in range(1,len(starts)):
+            edge=raw[starts[i-1].end():starts[i].start()]
+            publications=list(re.finditer(r"Date\s+of\s+publication",edge,re.I))
+            if not publications:
+                key="publication_label_missing"
+            else:
+                tail=edge[publications[-1].end():]
+                date=re.search(r"\d{4}-\d{2}-\d{2,3}|\d{1,2}\.\s*\d{1,2}\.\s*\d{4}",tail)
+                if not date:
+                    key="publication_date_shape_missing"
+                else:
+                    rest=tail[date.end():]
+                    key="extra_text_after_date" if rest.strip() else "whitespace_after_date"
+                    key+="|line_breaks="+str(min(rest.count("\n"),20))
+            counts[key]=counts.get(key,0)+1
+    return {"edge_counts":counts,"assessment":"line_break_markers_from_html_not_verified_notice_boundaries"}
+
 def boundary_diagnostics(blocks):
     # Inspect normalized text edges without exposing names, dates or amounts.
     allowed=set("date of the transaction publication on website surname name type price volume units place trading venue isin financial instrument identification code position reason notification initial amendment correction managers transactions".split())
@@ -400,7 +425,7 @@ def split_diagnostics(html):
             end=matches[i+4].start() if i+4<len(matches) else len(b)
             candidates.append(b[start:end].strip())
     unique=list(dict.fromkeys(candidates))
-    return {"first_label_sequences":sequences,"boundary_diagnostics":boundary_diagnostics(p.blocks),"cycle_candidates":len(candidates),"exact_segment_duplicates":len(candidates)-len(unique),"unique_segments":len(unique),"rejected_containers":rejected,"coverage":"unverified","boundary_status":"provisional","normalization":normalization_summary(unique),"samples":[{"characters":len(b),"isin_mentions":b.count("DE0006231004"),"volume_labels":b.casefold().count("volume of transaction")} for b in unique[:5]]}
+    return {"first_label_sequences":sequences,"boundary_diagnostics":boundary_diagnostics(p.blocks),"markup_boundary_diagnostics":markup_boundary_diagnostics(html),"cycle_candidates":len(candidates),"exact_segment_duplicates":len(candidates)-len(unique),"unique_segments":len(unique),"rejected_containers":rejected,"coverage":"unverified","boundary_status":"provisional","normalization":normalization_summary(unique),"samples":[{"characters":len(b),"isin_mentions":b.count("DE0006231004"),"volume_labels":b.casefold().count("volume of transaction")} for b in unique[:5]]}
 
 def main():
     try:
