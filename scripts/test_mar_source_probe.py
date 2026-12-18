@@ -44,6 +44,13 @@ class TestProbe(unittest.TestCase):
         r=publication_diagnostic("Date of publication on website: 2026-12-02 Example")
         self.assertIn("2026 - 12 - 02",r)
         self.assertNotIn("Example",r)
+    def test_extended_publication(self):
+        r=normalize_candidate("Date of publication on the company investor website: 2026-12-03")
+        self.assertEqual(r["publication_date"],"2026-12-03")
+        r=normalize_candidate("Date of publication on the company investor website: 2026-02-31")
+        self.assertIsNone(r["publication_date"])
+        r=normalize_candidate("Date of publication unrelated text: 2026-12-03")
+        self.assertIsNone(r["publication_date"])
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
