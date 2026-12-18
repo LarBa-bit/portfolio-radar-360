@@ -1,5 +1,5 @@
 import unittest
-from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields, financial_structure
+from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields, financial_structure, financial_groups, group_summary
 
 class TestProbe(unittest.TestCase):
     def test_visible(self):
@@ -100,6 +100,14 @@ class TestProbe(unittest.TestCase):
         self.assertIn("price",r["multiple_fields"])
         self.assertEqual(r["arithmetic_status"],"not_comparable")
         self.assertIsNone(financial_fields("Price (each): 32,50 Euro")["price"])
+    def test_financial_groups(self):
+        segment="Price (each): 10.00 Euro No. of units: 100 Volume of transaction: 1000 Euro Price (each): 10.00 Euro Aggregated No. of units: 100 Volume of transaction: 1000 Euro"
+        groups=financial_groups(segment)
+        self.assertEqual(len(groups),2)
+        self.assertFalse(groups[0]["aggregate_marker"])
+        self.assertTrue(groups[1]["aggregate_marker"])
+        self.assertEqual(group_summary([{"raw_segment":segment}])["arithmetic"]["numeric_match"],2)
+        self.assertEqual(group_summary([{"raw_segment":segment}])["assessment"],"candidate_groups_only_no_summing")
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
