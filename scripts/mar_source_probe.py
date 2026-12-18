@@ -138,11 +138,17 @@ def normalize_candidate(segment):
 
 def transaction_category(segment):
     # Match only an explicit type field, never words elsewhere in the notice.
-    m=re.search(r"Type of transaction\s*:\s*(.*?)\s*(?=Date of publication|Volume of transaction|Price of transaction|Place of transaction|$)",segment,re.I)
+    m=re.search(r"Type of transaction\s*:\s*(.*?)\s*(?=Date of publication|Volume of transaction|Price of transaction|Price\s*\([^)]{1,20}\)\s*:|Place of transaction|$)",segment,re.I)
     if not m:
         return "unknown"
     value=" ".join(m.group(1).casefold().split()).strip(" .;")
     categories={"purchase":"purchase","buy":"purchase","sale":"sale","sell":"sale","acquisition":"acquisition_unspecified","disposal":"disposal_unspecified","gift":"gift_or_transfer","transfer":"gift_or_transfer","exercise of options":"option_exercise","grant of shares":"equity_compensation","sale to cover taxes":"tax_related"}
+    if re.fullmatch(r"sale of shares as .{1,100} to cover tax(?:es)?(?: and [a-z -]{1,40})?",value):
+        return "tax_related"
+    if re.fullmatch(r"purchase of shares [a-z ]{1,25}exercise of stock options",value):
+        return "option_exercise"
+    if re.fullmatch(r"transfer of shares as .{1,100}(?:share plan|stock option plan|stock award plan)",value):
+        return "plan_transfer"
     return categories.get(value,"unknown")
 
 def category_summary(rows):
