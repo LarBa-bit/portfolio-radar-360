@@ -193,11 +193,11 @@ def financial_fields(segment):
     from decimal import Decimal
     # English numeric notation only; do not infer missing currency or aggregate rows.
     number=r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?"
-    patterns={"price":r"\bPrice\s*\(\s*(EUR|EURO|€|USD|US\$|GBP|CHF|JPY|AUD|CAD|HKD|CNY)\s*\)\s*:\s*("+number+r")(?![\d.,])",
-              "units":r"\b(?:No\.|Number)\s+of units\s*:\s*("+number+r")(?![\d.,])",
-              "volume":r"\bVolume of transaction\s*:\s*(\d[\d.,]*)(?![\d.,A-Za-z])"}
+    patterns={"price":r"\bPrice\s*\(\s*(EUR|EURO|€|USD|US\$|GBP|CHF|JPY|AUD|CAD|HKD|CNY)\s*\)\s*:\s*("+number+r")(?=\s+(?!\s*\d)|$)",
+              "units":r"\b(?:No\.|Number)\s+of units\s*:\s*("+number+r")(?=\s+(?!\s*\d)|$)",
+              "volume":r"\bVolume of transaction\s*:\s*(\d[\d.,]*)(?=\s+(?!\s*\d)|$)"}
     matches={k:list(re.finditer(p,segment,re.I)) for k,p in patterns.items()}
-    suffix=list(re.finditer(r"\bPrice\s*\(\s*each\s*\)\s*:\s*("+number+r")\s+(EUR|EURO|USD|GBP|CHF|JPY|AUD|CAD|HKD|CNY|€)(?![A-Za-z])",segment,re.I))
+    suffix=list(re.finditer(r"\bPrice\s*\(\s*each\s*\)\s*:\s*("+number+r")\s+(EUR|EURO|USD|GBP|CHF|JPY|AUD|CAD|HKD|CNY|€)(?=\s|$)",segment,re.I))
     price_values=[(m.group(2),m.group(1)) for m in matches["price"]]+[(m.group(1),m.group(2)) for m in suffix]
     label_counts={ "price":len(re.findall(r"\bPrice\s*\([^)]{1,40}\)\s*:",segment,re.I)), "units":len(re.findall(r"\b(?:No\.|Number)\s+of units\s*:",segment,re.I)), "volume":len(re.findall(r"\bVolume of transaction\s*:",segment,re.I))}
     result={k:None for k in patterns}
@@ -222,7 +222,7 @@ def price_label_summary(rows):
         labels=re.findall(r"\bPrice\s*\(([^)]{1,20})\)\s*:",r["raw_segment"],re.I)
         for label in labels:
             value=label.strip().upper()
-            key=value if value in {"EUR","EURO","€","USD","US$","GBP","CHF","JPY","AUD","CAD","HKD","CNY"} else "[other]"
+            key=value if value in {"EACH","EUR","EURO","€","USD","US$","GBP","CHF","JPY","AUD","CAD","HKD","CNY"} else "[other]"
             counts[key]=counts.get(key,0)+1
     return counts
 
