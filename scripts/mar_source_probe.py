@@ -210,9 +210,29 @@ def price_label_summary(rows):
             counts[key]=counts.get(key,0)+1
     return counts
 
+def financial_structure(rows):
+    # Only financial vocabulary and punctuation; never log amounts or personal text.
+    allowed=set("price prices per unit units share shares currency eur euro usd gbp chf jpy aud cad hkd cny amount total volume of transaction no number aggregated aggregate individual in each piece nominal value percentage percent trading venue place date publication".split())
+    def mask(value):
+        return " ".join(t.casefold() if t.casefold() in allowed else "[number]" if t.isdigit() else t if t in "€$£¥%:;,.()-/" else "[word]" for t in re.findall(r"[A-Za-z]+|\d+|[^\w\s]",value))
+    counts={}
+    multiplicity={}
+    for row in rows:
+        segment=row["raw_segment"]
+        labels=list(re.finditer(r"\b(?:Price\s*\([^)]{1,40}\)\s*:|(?:No\.|Number)\s+of units\s*:|Volume of transaction\s*:)",segment,re.I))
+        sequence=" | ".join(mask(m.group()) for m in labels)
+        multiplicity[sequence]=multiplicity.get(sequence,0)+1
+        for m in labels:
+            if m.group().casefold().startswith("price"):
+                key=mask(segment[m.start():min(m.end()+45,len(segment))])
+                counts[key]=counts.get(key,0)+1
+    def top(d):
+        return [{"shape":k,"count":v} for k,v in sorted(d.items(),key=lambda x:(-x[1],x[0]))[:25]]
+    return {"price_shapes":top(counts),"field_sequences":top(multiplicity),"distinct_price_shapes":len(counts)}
+
 def financial_summary(rows):
     fields=[financial_fields(r["raw_segment"]) for r in rows]
-    return {"price_labels":price_label_summary(rows),**{k:sum(r[k] is not None for r in fields) for k in ("price","units","volume","currency")},"multiple_fields":sum(bool(r["multiple_fields"]) for r in fields),"arithmetic":{k:sum(r["arithmetic_status"]==k for r in fields) for k in ("numeric_match","numeric_difference","not_comparable")},"assessment":"numeric_only_currency_of_volume_unverified"}
+    return {"price_labels":price_label_summary(rows),"structure":financial_structure(rows),**{k:sum(r[k] is not None for r in fields) for k in ("price","units","volume","currency")},"multiple_fields":sum(bool(r["multiple_fields"]) for r in fields),"arithmetic":{k:sum(r["arithmetic_status"]==k for r in fields) for k in ("numeric_match","numeric_difference","not_comparable")},"assessment":"numeric_only_currency_of_volume_unverified"}
 
 def normalization_summary(segments):
     rows=[normalize_candidate(s) for s in segments]
