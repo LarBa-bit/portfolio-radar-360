@@ -136,9 +136,27 @@ def normalize_candidate(segment):
     isins=sorted(set(re.findall(r"\b[A-Z]{2}[A-Z0-9]{9}[0-9]\b",segment)))
     return {"transaction_date":read_date("Date of the transaction"),"publication_date":read_date("Date of publication"),"isin":isins[0] if len(isins)==1 and valid_isin(isins[0]) else None,"isin_candidates":isins,"raw_segment":segment,"boundary_status":"provisional"}
 
+def transaction_category(segment):
+    # Match only an explicit type field, never words elsewhere in the notice.
+    m=re.search(r"Type of transaction\s*:\s*(.*?)\s*(?=Date of publication|Volume of transaction|Price of transaction|Place of transaction|$)",segment,re.I)
+    if not m:
+        return "unknown"
+    value=" ".join(m.group(1).casefold().split()).strip(" .;")
+    categories={"purchase":"purchase","buy":"purchase","sale":"sale","sell":"sale","acquisition":"acquisition_unspecified","disposal":"disposal_unspecified","gift":"gift_or_transfer","transfer":"gift_or_transfer","exercise of options":"option_exercise","grant of shares":"equity_compensation","sale to cover taxes":"tax_related"}
+    return categories.get(value,"unknown")
+
+def category_summary(rows):
+    counts={}
+    for r in rows:
+        group="infineon_share" if r["isin"]=="DE0006231004" else "other_or_unresolved"
+        category=transaction_category(r["raw_segment"])
+        bucket=counts.setdefault(group,{})
+        bucket[category]=bucket.get(category,0)+1
+    return counts
+
 def normalization_summary(segments):
     rows=[normalize_candidate(s) for s in segments]
-    return {"segments":len(rows),"transaction_dates":sum(r["transaction_date"] is not None for r in rows),"publication_dates":sum(r["publication_date"] is not None for r in rows),"single_isin":sum(r["isin"] is not None for r in rows),"infineon_isin":sum(r["isin"]=="DE0006231004" for r in rows),"paired_dates":sum(bool(r["transaction_date"] and r["publication_date"]) for r in rows),"missing_date_pairs":sum(not (r["transaction_date"] and r["publication_date"]) for r in rows),"date_order_conflicts":sum(bool(r["transaction_date"] and r["publication_date"] and r["transaction_date"]>r["publication_date"]) for r in rows),"assessment":"provisional_only","invalid_isin_candidates":sorted({v for r in rows for v in r["isin_candidates"] if not valid_isin(v)}),"other_valid_isins":{v:sum(r["isin"]==v for r in rows) for v in sorted({r["isin"] for r in rows if r["isin"] and r["isin"]!="DE0006231004"})},"unparsed_publication_examples":list(dict.fromkeys(publication_diagnostic(r["raw_segment"]) for r in rows if not r["publication_date"]))[:5],"unparsed_publication_shapes":sorted({publication_shape(r["raw_segment"]) for r in rows if not r["publication_date"]})[:12]}
+    return {"segments":len(rows),"transaction_categories":category_summary(rows),"transaction_dates":sum(r["transaction_date"] is not None for r in rows),"publication_dates":sum(r["publication_date"] is not None for r in rows),"single_isin":sum(r["isin"] is not None for r in rows),"infineon_isin":sum(r["isin"]=="DE0006231004" for r in rows),"paired_dates":sum(bool(r["transaction_date"] and r["publication_date"]) for r in rows),"missing_date_pairs":sum(not (r["transaction_date"] and r["publication_date"]) for r in rows),"date_order_conflicts":sum(bool(r["transaction_date"] and r["publication_date"] and r["transaction_date"]>r["publication_date"]) for r in rows),"assessment":"provisional_only","invalid_isin_candidates":sorted({v for r in rows for v in r["isin_candidates"] if not valid_isin(v)}),"other_valid_isins":{v:sum(r["isin"]==v for r in rows) for v in sorted({r["isin"] for r in rows if r["isin"] and r["isin"]!="DE0006231004"})},"unparsed_publication_examples":list(dict.fromkeys(publication_diagnostic(r["raw_segment"]) for r in rows if not r["publication_date"]))[:5],"unparsed_publication_shapes":sorted({publication_shape(r["raw_segment"]) for r in rows if not r["publication_date"]})[:12]}
 
 def split_diagnostics(html):
     p=NoticeBlocks()
