@@ -252,9 +252,42 @@ def group_summary(rows):
     differences=[abs(g["price"]*g["units"]-g["volume"]) for g in groups if g["arithmetic_status"]=="numeric_difference"]
     return {"candidate_groups":len(groups),"aggregate_marked":sum(g["aggregate_marker"] for g in groups),"complete":sum(all(g[k] is not None for k in ("price","units","volume","currency")) for g in groups),"arithmetic":{k:sum(g["arithmetic_status"]==k for g in groups) for k in ("numeric_match","numeric_difference","not_comparable")},"difference_bands":{"up_to_one":sum(d<=Decimal("1") for d in differences),"one_to_hundred":sum(Decimal("1")<d<=Decimal("100") for d in differences),"above_hundred":sum(d>Decimal("100") for d in differences)},"assessment":"candidate_groups_only_no_summing"}
 
+def reconciliation(segment):
+    from decimal import Decimal
+    groups=financial_groups(segment)
+    starts=list(re.finditer(r"\bPrice\s*\([^)]{1,40}\)\s*:",segment,re.I))
+    for i,g in enumerate(groups):
+        part=segment[starts[i].start():starts[i+1].start() if i+1<len(starts) else len(segment)]
+        m=re.search(r"\bVolume of transaction\s*:\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s+(EURO|EUR|USD|GBP|CHF|JPY|AUD|CAD|HKD|CNY|€)(?![A-Za-z])",part,re.I)
+        g["volume_currency"]={"EURO":"EUR","€":"EUR"}.get(m.group(1).upper(),m.group(1).upper()) if m else None
+    rounding={"within_display_precision":0,"outside_display_precision":0}
+    for g in groups:
+        if g["arithmetic_status"]=="numeric_difference" and g["currency"]==g["volume_currency"]:
+            tolerance=(Decimal(10)**g["price"].as_tuple().exponent)*g["units"]/2+(Decimal(10)**g["volume"].as_tuple().exponent)/2
+            delta=abs(g["price"]*g["units"]-g["volume"])
+            rounding["within_display_precision" if delta<=tolerance else "outside_display_precision"]+=1
+    marked=[g for g in groups if g["aggregate_marker"]]
+    detail=[g for g in groups if not g["aggregate_marker"]]
+    status="not_applicable"
+    if len(groups)>1:
+        status="ambiguous_structure"
+        if len(marked)==1 and groups[-1]["aggregate_marker"] and detail:
+            status="incomplete_or_currency_unverified"
+            if all(g["units"] is not None and g["volume"] is not None and g["currency"] and g["currency"]==g["volume_currency"]==marked[0]["currency"] for g in groups):
+                status="numeric_match" if sum(g["units"] for g in detail)==marked[0]["units"] and abs(sum(g["volume"] for g in detail)-marked[0]["volume"])<=Decimal("0.01") else "numeric_difference"
+    return {"aggregate_status":status,"volume_currency_explicit":sum(g["volume_currency"] is not None for g in groups),"currency_conflicts":sum(bool(g["currency"] and g["volume_currency"] and g["currency"]!=g["volume_currency"]) for g in groups),"rounding":rounding,"missing":{k:sum(g[k] is None for g in groups) for k in ("price","units","volume","currency","volume_currency")}}
+
+def reconciliation_summary(rows):
+    results=[reconciliation(r["raw_segment"]) for r in rows]
+    statuses={}
+    for r in results:
+        k=r["aggregate_status"]
+        statuses[k]=statuses.get(k,0)+1
+    return {"aggregate_status":statuses,"volume_currency_explicit":sum(r["volume_currency_explicit"] for r in results),"currency_conflicts":sum(r["currency_conflicts"] for r in results),"rounding":{k:sum(r["rounding"][k] for r in results) for k in ("within_display_precision","outside_display_precision")},"missing":{k:sum(r["missing"][k] for r in results) for k in ("price","units","volume","currency","volume_currency")},"assessment":"provisional_reconciliation_no_persistence"}
+
 def financial_summary(rows):
     fields=[financial_fields(r["raw_segment"]) for r in rows]
-    return {"price_labels":price_label_summary(rows),"structure":financial_structure(rows),"groups":group_summary(rows),**{k:sum(r[k] is not None for r in fields) for k in ("price","units","volume","currency")},"multiple_fields":sum(bool(r["multiple_fields"]) for r in fields),"arithmetic":{k:sum(r["arithmetic_status"]==k for r in fields) for k in ("numeric_match","numeric_difference","not_comparable")},"assessment":"numeric_only_currency_of_volume_unverified"}
+    return {"price_labels":price_label_summary(rows),"structure":financial_structure(rows),"groups":group_summary(rows),"reconciliation":reconciliation_summary(rows),**{k:sum(r[k] is not None for r in fields) for k in ("price","units","volume","currency")},"multiple_fields":sum(bool(r["multiple_fields"]) for r in fields),"arithmetic":{k:sum(r["arithmetic_status"]==k for r in fields) for k in ("numeric_match","numeric_difference","not_comparable")},"assessment":"numeric_only_currency_of_volume_unverified"}
 
 def normalization_summary(segments):
     rows=[normalize_candidate(s) for s in segments]
