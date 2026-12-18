@@ -186,15 +186,20 @@ def financial_fields(segment):
               "units":r"\b(?:No\.|Number)\s+of units\s*:\s*("+number+r")(?![\d.,])",
               "volume":r"\bVolume of transaction\s*:\s*("+number+r")(?![\d.,])"}
     matches={k:list(re.finditer(p,segment,re.I)) for k,p in patterns.items()}
+    suffix=list(re.finditer(r"\bPrice\s*\(\s*each\s*\)\s*:\s*("+number+r")\s+(EUR|EURO|USD|GBP|CHF|JPY|AUD|CAD|HKD|CNY|€)(?![A-Za-z])",segment,re.I))
+    price_values=[(m.group(2),m.group(1)) for m in matches["price"]]+[(m.group(1),m.group(2)) for m in suffix]
+    label_counts={ "price":len(re.findall(r"\bPrice\s*\([^)]{1,40}\)\s*:",segment,re.I)), "units":len(re.findall(r"\b(?:No\.|Number)\s+of units\s*:",segment,re.I)), "volume":len(re.findall(r"\bVolume of transaction\s*:",segment,re.I))}
     result={k:None for k in patterns}
     result["currency"]=None
     for k,ms in matches.items():
-        if len(ms)==1:
-            result[k]=Decimal(ms[0].group(2 if k=="price" else 1).replace(",",""))
-            if k=="price":
-                currency=ms[0].group(1).upper()
-                result["currency"]={"EURO":"EUR","€":"EUR","US$":"USD"}.get(currency,currency)
-    result["multiple_fields"]=[k for k,ms in matches.items() if len(ms)>1]
+        if k!="price" and len(ms)==1 and label_counts[k]==1:
+            result[k]=Decimal(ms[0].group(1).replace(",",""))
+    if len(price_values)==1 and label_counts["price"]==1:
+        amount,currency=price_values[0]
+        result["price"]=Decimal(amount.replace(",",""))
+        currency=currency.upper()
+        result["currency"]={"EURO":"EUR","€":"EUR","US$":"USD"}.get(currency,currency)
+    result["multiple_fields"]=[k for k,n in label_counts.items() if n>1]
     result["arithmetic_status"]="not_comparable"
     if not result["multiple_fields"] and all(result[k] is not None for k in patterns):
         result["arithmetic_status"]="numeric_match" if abs(result["price"]*result["units"]-result["volume"])<=Decimal("0.01") else "numeric_difference"
