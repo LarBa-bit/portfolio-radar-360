@@ -77,6 +77,12 @@ class TestProbe(unittest.TestCase):
         self.assertIsNone(r["volume"])
         self.assertEqual(r["arithmetic_status"],"not_comparable")
         self.assertIsNone(financial_fields("Price (EUR): 12,50")["price"])
+    def test_currency_and_transfer_variants(self):
+        for label in ("EUR","Euro","€"):
+            self.assertEqual(financial_fields("Price ("+label+"): 12.50")["currency"],"EUR")
+        self.assertIsNone(financial_fields("Price (XYZ): 12.50")["price"])
+        self.assertEqual(transaction_category("Type of transaction: Transfer of shares as part of a scheme Price (Euro): 12.50"),"share_transfer_unspecified")
+        self.assertEqual(transaction_category("Type of transaction: Sale of the shares received as part of a scheme, required to cover tax and duties Price (Euro): 12.50"),"tax_related")
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
