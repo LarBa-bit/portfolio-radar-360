@@ -131,6 +131,11 @@ class TestProbe(unittest.TestCase):
         segment="Price (each): 12.50 Euro No. of units: 1,000 Volume of transaction: 12.500,00 Euro"
         self.assertEqual(financial_fields(segment)["arithmetic_status"],"numeric_match")
         self.assertEqual(reconciliation(segment)["volume_currency_explicit"],1)
+    def test_missing_volume_digit_shapes(self):
+        rows=[{"raw_segment":"Price (each): 10.00 Euro No. of units: 100 Volume of transaction: 12,345,67 Euro"},{"raw_segment":"Price (each): 10.00 Euro No. of units: 100 Volume of transaction: 1234,56.78 Euro"}]
+        r=exception_diagnostics(rows)
+        self.assertEqual(r["missing_volume_digit_shapes"],{"D2,D3,D2":1,"D4,D2.D2":1})
+        self.assertNotIn("345",str(r))
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
