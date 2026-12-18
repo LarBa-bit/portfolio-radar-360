@@ -1,5 +1,5 @@
 import unittest
-from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields, financial_structure, financial_groups, group_summary
+from mar_source_probe import inspect, structure, extract_blocks, split_diagnostics, normalize_candidate, valid_isin, publication_diagnostic, transaction_category, type_diagnostics, financial_fields, financial_structure, financial_groups, group_summary, reconciliation
 
 class TestProbe(unittest.TestCase):
     def test_visible(self):
@@ -108,6 +108,13 @@ class TestProbe(unittest.TestCase):
         self.assertTrue(groups[1]["aggregate_marker"])
         self.assertEqual(group_summary([{"raw_segment":segment}])["arithmetic"]["numeric_match"],2)
         self.assertEqual(group_summary([{"raw_segment":segment}])["assessment"],"candidate_groups_only_no_summing")
+    def test_reconciliation(self):
+        segment="Price (each): 10.00 Euro No. of units: 100 Volume of transaction: 1000 Euro Price (each): 10.00 Euro Aggregated No. of units: 100 Volume of transaction: 1000 Euro"
+        self.assertEqual(reconciliation(segment)["aggregate_status"],"numeric_match")
+        self.assertEqual(reconciliation(segment.replace("1000 Euro","1000"))["aggregate_status"],"incomplete_or_currency_unverified")
+        self.assertEqual(reconciliation(segment.replace("Aggregated No. of units: 100","Aggregated No. of units: 200"))["aggregate_status"],"numeric_difference")
+        r=reconciliation("Price (each): 10.00 Euro No. of units: 100 Volume of transaction: 1000.20 Euro")
+        self.assertEqual(r["rounding"]["within_display_precision"],1)
     def test_hidden(self):
         self.assertEqual(inspect("<script>DE0006231004</script>")["isin_mentions"],0)
         self.assertEqual(inspect("<p>Access denied</p>")["status"],"fields_missing")
