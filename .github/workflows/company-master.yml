@@ -140,3 +140,11 @@ jobs:
         run: python3 scripts/test_rheinmetall_probe.py
       - name: Probe public Rheinmetall index
         run: python3 scripts/rheinmetall_probe.py
+
+  interface-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test common insider panel interface
+        run: python3 scripts/test_insider_panel.py
