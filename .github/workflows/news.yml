@@ -281,11 +281,23 @@ jobs:
         with:
           path: history/insider.json
           key: insider-history-v1-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Compare ISIN and SEC CIK relationships (manual runs only)
-        if: github.event_name == 'workflow_dispatch'
+      - name: Restore ISIN and CIK source cache
+        uses: actions/cache/restore@v5
+        with:
+          path: history/isin_cik_query.json
+          key: isin-cik-query-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            isin-cik-query-v1-
+      - name: Build ISIN and SEC CIK candidate catalog
         run: |
           python3 scripts/isin_cik_pilot.py | tee isin_cik_summary.txt
           cat isin_cik_summary.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Save ISIN and CIK source cache
+        if: ${{ hashFiles('history/isin_cik_query.json') != '' }}
+        uses: actions/cache/save@v5
+        with:
+          path: history/isin_cik_query.json
+          key: isin-cik-query-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Test event duplicates
         run: python3 scripts/event_duplicates.py --self-test
       - name: Find possible event duplicates
@@ -309,7 +321,7 @@ jobs:
         run: python3 scripts/test_insider_public.py
       - name: Prepare public insider dashboard placeholder
         run: python3 scripts/insider_public.py
-      - run: mkdir -p site && cp insider-dashboard.json index.html news.json insider.json risk.json risk_identity_shadow.json opportunity.json filings.json eu_filings.json short_public.json isin_candidates.json site/
+      - run: mkdir -p site && cp insider-dashboard.json index.html news.json insider.json risk.json risk_identity_shadow.json opportunity.json filings.json eu_filings.json short_public.json isin_candidates.json isin_cik_candidates.json site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
