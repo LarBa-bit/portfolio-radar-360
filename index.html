@@ -259,6 +259,14 @@ body.radar-research{min-height:100vh;max-width:1080px;padding:32px 32px 48px;bac
 .watchlist-view .watchlist-status{margin:0;color:#a7f2d4;font-size:.85rem}
 .watchlist-view .watchlist-status.is-error{color:#ffbd75}
 .watchlist-view textarea{margin-top:8px;border-color:#354b62;background:#111e2c;font-size:.9rem}
+.watchlist-view .isin-candidates{display:grid;gap:8px;margin-top:12px;min-width:0}
+.watchlist-view .isin-candidate{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border:1px solid #35485e;border-radius:10px;background:#111e2c;padding:10px 12px}
+.watchlist-view .isin-candidate-info{display:grid;gap:5px;flex:1 1 190px;min-width:0;overflow-wrap:anywhere}
+.watchlist-view .isin-candidate-info small{color:#bac9d9;font-size:.8rem}
+.watchlist-view .isin-candidate button{min-height:40px}
+.watchlist-view .isin-picker{border-top:1px solid #35485e;padding-top:12px;display:grid;gap:8px}
+.watchlist-view .isin-picker[hidden],.watchlist-view .isin-candidates[hidden]{display:none}
+.watchlist-view .isin-picker .tools{margin:0}
 .watchlist-view .watchlist-filter-count{font-size:.85rem;color:#b9c9d9;margin:0}
 .watchlist-view .watchlist-empty{border:1px solid #35485e;border-radius:12px;padding:16px;background:#141f2e;color:#c5d5e6;margin:0}
 @media(max-width:600px){.watchlist-view .watchlist-add button{width:100%}.watchlist-view .watchlist-filters{grid-template-columns:1fr}.watchlist-view .watchlist-summary{gap:7px}.watchlist-view .watchlist-summary .metric{padding:10px}.watchlist-view .watchlist-actions a{width:100%;margin-bottom:3px}}
@@ -1103,17 +1111,95 @@ function renderSettings(target){
 }
 
 
+let isinCatalogPromise=null;
+function isinSearchKey(value){return String(value||'').toLowerCase().normalize('NFKD').replace(/\p{M}/gu,'').replace(/ß/g,'ss').replace(/[^a-z0-9]+/g,' ').trim()}
+function loadIsinCatalog(){
+ if(!isinCatalogPromise)isinCatalogPromise=(async()=>{
+  const response=await fetch('isin_candidates.json',{cache:'no-cache'});
+  if(!response.ok)throw Error('Katalog nicht erreichbar');
+  const data=await response.json(),age=Date.now()-Date.parse(data.source_date);
+  if(data.schema_version!==1||!['ok','cached','stale'].includes(data.status)||!Number.isFinite(age)||age< -300000||age>7*86400000||!Array.isArray(data.entries)||!data.entries.length||data.entries.length>20000)throw Error('Katalog nicht verfügbar');
+  const entries=data.entries.filter(x=>x&&typeof x.isin==='string'&&validWatchIsin(x.isin)&&/^[A-Z]{2}[A-Z0-9]{9}[0-9]$/.test(x.isin)&&/^Q[1-9][0-9]*$/.test(x.qid)&&Array.isArray(x.names)&&x.names.length&&x.names.every(n=>typeof n==='string'&&n.trim()&&n.length<=200)).map(x=>({...x,keys:x.names.map(isinSearchKey)}));
+  if(!entries.length)throw Error('Keine gültigen Katalogdaten');
+  return {...data,entries};
+ })().catch(error=>{isinCatalogPromise=null;throw error});
+ return isinCatalogPromise;
+}
+function findIsinCandidates(entries,query){
+ const key=isinSearchKey(query),compact=key.replace(/ /g,'');
+ if(compact.length<3)return [];
+ const ranked=[];
+ for(const entry of entries){
+  let score=entry.isin.toLowerCase()===compact?0:Infinity;
+  for(const name of entry.keys){
+   if(name===key)score=Math.min(score,1);
+   else if(name.startsWith(key+' '))score=Math.min(score,2);
+   else if(name.startsWith(key))score=Math.min(score,3);
+   else if(key.split(' ').every(word=>name.split(' ').some(part=>part.startsWith(word))))score=Math.min(score,4);
+  }
+  if(Number.isFinite(score))ranked.push({entry,score});
+ }
+ ranked.sort((a,b)=>a.score-b.score||a.entry.names[0].localeCompare(b.entry.names[0],'de')||a.entry.isin.localeCompare(b.entry.isin));
+ return ranked.map(x=>x.entry);
+}
 function renderWatchlist(target){
  const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
  const root=el('div',undefined,'watchlist-view');target.append(root);
  const summary=el('div',undefined,'watchlist-summary');root.append(summary);
  const add=el('div',undefined,'watchlist-box');add.append(el('h3','Wertpapier hinzufügen'));
  const form=el('form',undefined,'watchlist-add'),field=el('label','Unternehmen oder Wertpapier','watchlist-filter'),input=el('input');input.placeholder='z. B. Infineon';input.required=true;input.setAttribute('aria-label','Unternehmen oder Wertpapier hinzufügen');field.append(input);
- const addButton=el('button','Hinzufügen','watchlist-action-primary');addButton.type='submit';form.append(field,addButton);add.append(form);root.append(add);
+ const addButton=el('button','Hinzufügen','watchlist-action-primary');addButton.type='submit';form.append(field,addButton);add.append(form,el('p','Ab 3 Zeichen erscheinen verfügbare ISIN-Vorschläge. Du kannst einen Namen auch ohne ISIN hinzufügen.'));const addCandidates=el('div',undefined,'isin-candidates');addCandidates.hidden=true;addCandidates.setAttribute('aria-live','polite');add.append(addCandidates);root.append(add);
  const status=el('p',undefined,'watchlist-status');status.setAttribute('role','status');root.append(status);
  function feedback(message,error=false){status.textContent=message;status.className='watchlist-status'+(error?' is-error':'')}
  function saveList(next){const old=stocks;stocks=next;if(save())return true;stocks=old;feedback('Lokale Speicherung fehlgeschlagen. Die bisherige Liste bleibt unverändert.',true);return false}
  function addNames(names){const seen=new Set(stocks.map(s=>String(s).toLowerCase()));const fresh=names.filter(s=>{const k=s.toLowerCase();if(seen.has(k))return false;seen.add(k);return true});if(!fresh.length){feedback('Keine neuen Wertpapiere hinzugefügt.');return false}if(!saveList([...stocks,...fresh]))return false;feedback(fresh.length+' Wertpapier'+(fresh.length===1?'':'e')+' hinzugefügt und lokal gespeichert.');render();return true}
+ function saveCandidate(name,entry,allowNew){
+  if(!validWatchIsin(entry.isin))return false;
+  const normalized=name.trim().toLowerCase(),existing=stocks.find(s=>typeof s==='string'&&s.trim().toLowerCase()===normalized);
+  if(existing===undefined&&!allowNew){feedback('Wertpapier nicht mehr vorhanden.',true);return false}
+  const label=existing===undefined?name:existing,current=watchIsin(label);
+  if(current&&current!==entry.isin){feedback('Für diesen Namen ist bereits eine andere ISIN hinterlegt. Bitte separat mit eindeutigem Namen hinzufügen oder manuell bearbeiten.',true);return false}
+  if(stocks.some(s=>typeof s==='string'&&s!==label&&watchIsin(s)===entry.isin)){feedback('Diese ISIN ist bereits einem anderen Eintrag zugeordnet.',true);return false}
+  if(!confirm('ISIN '+entry.isin+' ('+entry.names[0]+') für „'+label+'“ lokal übernehmen? Ungeprüfter Wikidata-Vorschlag: Bitte mit deinem Broker vergleichen.'))return false;
+  if(existing!==undefined){if(!setWatchIsin(label,entry.isin)){feedback('Lokale Speicherung fehlgeschlagen.',true);return false}}
+  else{
+   const next=[...stocks,label],ids=Object.assign(Object.create(null),watchIds);ids[label]=entry.isin;
+   const key='radar-watchlist-identifiers-v1';let old=null,written=false;
+   try{old=localStorage.getItem(key);localStorage.setItem(key,JSON.stringify(ids));written=true;localStorage.setItem('radar-watchlist',JSON.stringify(next))}
+   catch{if(written){try{if(old===null)localStorage.removeItem(key);else localStorage.setItem(key,old)}catch{feedback('Speicherung teilweise fehlgeschlagen. Bitte Seite neu laden und Einträge prüfen.',true);return false}}feedback('Lokale Speicherung fehlgeschlagen. Die bisherige Liste bleibt unverändert.',true);return false}
+   stocks=next;watchIds=ids;
+  }
+  feedback('ISIN lokal übernommen: '+label+' · '+entry.isin);render();return true;
+ }
+ function createCandidateSearch(searchInput,container,onPick){
+  let generation=0,timer=null;
+  function clear(){generation++;if(timer!==null)clearTimeout(timer);container.replaceChildren();container.hidden=true}
+  async function search(){
+   const token=++generation,query=searchInput.value.trim();container.replaceChildren();
+   if(isinSearchKey(query).replace(/ /g,'').length<3){container.hidden=true;return}
+   container.hidden=false;container.append(el('p','ISIN-Vorschläge werden geladen …'));
+   try{
+    const data=await loadIsinCatalog();if(token!==generation)return;
+    const matches=findIsinCandidates(data.entries,query);container.replaceChildren();
+    const date=new Date(data.source_date).toLocaleDateString('de-DE');
+    container.append(el('p','Wikidata · ungeprüfte Vorschläge · Stand '+date+(data.status==='stale'?' · letzter Abruf fehlgeschlagen':'')+'. Wertpapierart und Handelbarkeit sind nicht bestätigt.'));
+    if(!matches.length){container.append(el('p','Keine passenden Vorschläge. Manuelle Eingabe bleibt möglich.'));return}
+    if(matches.length>8)container.append(el('p',matches.length+' Vorschläge · erste 8 angezeigt. Suche bei Bedarf präzisieren.'));
+    for(const entry of matches.slice(0,8)){
+     const row=el('div',undefined,'isin-candidate'),info=el('div',undefined,'isin-candidate-info');
+     info.append(el('strong',entry.names[0]),el('small',entry.isin+(entry.multiple_isins?' · mehrere ISIN beim Namen':'')+(entry.ambiguous_name?' · mehrdeutiger Name':'')));
+     const source=link('Wikidata-Eintrag ↗','https://www.wikidata.org/wiki/'+entry.qid);info.append(source);
+     const pick=el('button','ISIN übernehmen','watchlist-action-primary');pick.type='button';pick.onclick=()=>onPick(entry);
+     row.append(info,pick);container.append(row);
+    }
+   }catch{if(token!==generation)return;container.replaceChildren(el('p','ISIN-Katalog momentan nicht verfügbar. Manuelle Eingabe bleibt möglich.'))}
+  }
+  searchInput.oninput=()=>{clear();timer=setTimeout(search,180)};return {search,clear};
+ }
+ const addSearch=createCandidateSearch(input,addCandidates,entry=>{
+  const typed=input.value.trim(),existing=stocks.find(s=>typeof s==='string'&&s.trim().toLowerCase()===typed.toLowerCase());
+  if(saveCandidate(existing===undefined?entry.names[0]:existing,entry,true)){input.value='';addSearch.clear()}
+ });
  const backup=el('details',undefined,'watchlist-box');backup.append(el('summary','Textliste importieren / exportieren'),el('p','Ein Wertpapier pro Zeile. Import ergänzt die bestehende Liste; vorhandene Einträge bleiben erhalten. Hinterlegte ISIN werden mit dieser Textliste nicht exportiert.'));
  const ta=el('textarea');ta.placeholder='Ein Wertpapier pro Zeile';ta.setAttribute('aria-label','Wertpapierliste');const tools=el('div',undefined,'tools'),imp=el('button','Liste importieren'),exp=el('button','Liste exportieren');imp.type=exp.type='button';tools.append(imp,exp);backup.append(ta,tools);root.append(backup);
  const full=el('details',undefined,'watchlist-box');full.append(el('summary','Vollständige Sicherung (inkl. ISIN)'),el('p','Kopiere den Sicherungstext in eine private Datei. Zum Wiederherstellen füge ihn hier ein. Der Import ergänzt die lokale Liste; vorhandene ISIN bleiben bei Konflikten erhalten. Es werden keine Daten übertragen.'));
@@ -1173,11 +1259,17 @@ function renderWatchlist(target){
    head.append(el('strong',name,'watchlist-company'),el('span',id?'ISIN hinterlegt':'ISIN fehlt','signal '+(id?'positive':'watch')));
    a.append(head,el('small',id?'ISIN: '+id+' (lokale Angabe)':'Für einen genaueren Abgleich kannst du die ISIN ergänzen.','watchlist-id'));
    const actions=el('div',undefined,'watchlist-actions');actions.append(link('Nachrichten recherchieren ↗','https://www.google.com/search?tbm=nws&q='+encodeURIComponent(name+' Aktie Nachrichten')));
-   const edit=el('button',id?'ISIN bearbeiten':'ISIN ergänzen');edit.type='button';edit.onclick=()=>{const v=prompt('ISIN für '+name+' (leer = entfernen)',watchIsin(name));if(v===null)return;const value=v.trim().toUpperCase();if(value&&!validWatchIsin(value)){feedback('Ungültige ISIN oder Prüfziffer.',true);return}if(!value&&validWatchIsin(name)){feedback('Dieses Wertpapier ist selbst als ISIN gespeichert. Die Kennung kann nicht separat entfernt werden.',true);return}if(!setWatchIsin(name,value)){feedback('Lokale Speicherung fehlgeschlagen. Die bisherige ISIN bleibt unverändert.',true);return}feedback(value?'ISIN lokal gespeichert.':'ISIN-Zuordnung entfernt.');render()};actions.append(edit);
+   const edit=el('button',id?'ISIN bearbeiten':'ISIN ergänzen');edit.type='button';const manual=()=>{const v=prompt('ISIN für '+name+' (leer = entfernen)',watchIsin(name));if(v===null)return;const value=v.trim().toUpperCase();if(value&&!validWatchIsin(value)){feedback('Ungültige ISIN oder Prüfziffer.',true);return}if(!value&&validWatchIsin(name)){feedback('Dieses Wertpapier ist selbst als ISIN gespeichert. Die Kennung kann nicht separat entfernt werden.',true);return}if(!setWatchIsin(name,value)){feedback('Lokale Speicherung fehlgeschlagen. Die bisherige ISIN bleibt unverändert.',true);return}feedback(value?'ISIN lokal gespeichert.':'ISIN-Zuordnung entfernt.');render()};edit.onclick=manual;actions.append(edit);
+   if(!id){
+    const picker=el('div',undefined,'isin-picker');picker.hidden=true;const label=el('label','Unternehmen oder ISIN suchen','watchlist-filter'),query=el('input');query.value=name;query.setAttribute('aria-label','ISIN-Vorschläge für '+name);label.append(query);
+    const results=el('div',undefined,'isin-candidates');results.hidden=true;results.setAttribute('aria-live','polite');
+    const choices=el('div',undefined,'tools'),manualButton=el('button','ISIN manuell eingeben'),close=el('button','Schließen');manualButton.type=close.type='button';manualButton.onclick=manual;choices.append(manualButton,close);picker.append(label,choices,results);
+    const search=createCandidateSearch(query,results,entry=>saveCandidate(name,entry,false));close.onclick=()=>{picker.hidden=true;search.clear()};edit.onclick=()=>{picker.hidden=!picker.hidden;if(picker.hidden){search.clear();return}query.focus();search.search()};a.append(picker);
+   }
    const remove=el('button','Entfernen','watchlist-remove');remove.type='button';remove.onclick=()=>{if(!confirm(name+' aus deiner lokalen Watchlist entfernen?'))return;const idx=stocks.indexOf(name);if(idx<0)return;const next=stocks.slice();next.splice(idx,1);if(!saveList(next))return;const cleaned=next.includes(name)||setWatchIsin(name,'');feedback(cleaned?'Wertpapier entfernt und lokal gespeichert.':'Wertpapier entfernt; ISIN-Zuordnung konnte nicht bereinigt werden.',!cleaned);render()};actions.append(remove);a.append(actions);list.append(a);
   }
  }
- form.onsubmit=e=>{e.preventDefault();const name=input.value.trim();if(name&&addNames([name]))input.value=''};
+ form.onsubmit=e=>{e.preventDefault();const name=input.value.trim();if(name&&addNames([name])){input.value='';addSearch.clear()}};
  imp.onclick=()=>{const entries=ta.value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);if(entries.length)addNames(entries);else feedback('Bitte zuerst Wertpapiere eingeben.',true)};
  exp.onclick=()=>{ta.value=stocks.join('\n');ta.focus();ta.select();feedback('Textliste zum Kopieren ausgewählt. ISIN-Zuordnungen sind nicht enthalten.')};
  q.oninput=sort.onchange=render;render();
