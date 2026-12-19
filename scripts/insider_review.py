@@ -24,6 +24,12 @@ def main():
     now=datetime.now(timezone.utc).date()
     comparisons=compare(records,now)
     results=review(comparisons,observations(comparisons,patterns(records),now))
+    from insider_panel import panel
+    from pathlib import Path
+    apple=next((r for r in results if r["issuer_cik"]=="0000320193"),None)
+    payload=panel("US0378331005",now.isoformat(),apple)
+    Path("insider-panel-sec.json").write_text(json.dumps(payload,indent=2),encoding="utf-8")
+    print("Insider panel SEC: "+json.dumps(payload))
     for r in results:
         print("Insider review: "+json.dumps(r))
     print("Insider review summary: "+json.dumps({"issuers":len(results),"yellow":sum(r["status"]=="yellow" for r in results),"gray":sum(r["status"]=="gray" for r in results)}))
