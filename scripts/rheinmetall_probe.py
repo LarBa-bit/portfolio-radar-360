@@ -138,7 +138,7 @@ def url_candidates(payloads):
                     u=urlsplit(urljoin(URL,value))
                     if value and u.scheme=="https" and u.hostname=="www.rheinmetall.com" and not u.username and not u.password and u.port in (None,443):
                         kind="same_host_literal"
-                        shape="/".join(part if part in ("de","en","ir-data","investor-relations","veroeffentlichungen","managers-transactions") else "[segment]" for part in u.path.split("/"))
+                        shape="/".join(part if part in ("","de","en","ir-data","investor-relations","veroeffentlichungen","managers-transactions") else "[segment]" for part in u.path.split("/"))
                         paths[shape]=paths.get(shape,0)+1
                     else:
                         kind="other_literal"
