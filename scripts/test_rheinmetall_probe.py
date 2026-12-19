@@ -1,5 +1,5 @@
 import unittest
-from rheinmetall_probe import inspect
+from rheinmetall_probe import inspect, detail_urls
 
 class TestIndex(unittest.TestCase):
     def test_links(self):
@@ -31,6 +31,9 @@ class TestIndex(unittest.TestCase):
         r=inspect('<script>window.__NUXT__=[{url:"/de/ir-data/example/123"},{url:a},{url:"https://example.com/x"}]</script>')["embedded_state"]["url_candidates"]
         self.assertEqual(r["value_shapes"],{"same_host_literal":1,"alias_or_keyword":1,"other_literal":1})
         self.assertEqual(r["same_host_path_shapes"],{"/de/ir-data/[segment]/[segment]":1})
+    def test_detail_urls(self):
+        html='<script>window.__NUXT__=[{url:"/de/ir-data/example/abc-123"},{url:"/de/ir-data/example/abc-123"},{url:"https://example.com/de/ir-data/example/abc"},{url:"/de/ir-data/example/abc?x=1"},{url:"/de/ir-data/example/../abc"}]</script>'
+        self.assertEqual(detail_urls(html),["https://www.rheinmetall.com/de/ir-data/example/abc-123"])
     def test_empty(self):
         self.assertEqual(inspect("<p>empty</p>")["unique_detail_links"],0)
 
