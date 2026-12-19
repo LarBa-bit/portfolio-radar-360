@@ -98,6 +98,12 @@ jobs:
             git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Update public filing event store"
             git push origin HEAD:filing-data
           fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: insider-panel-sec
+          path: insider-panel-sec.json
+          if-no-files-found: error
+          retention-days: 3
   openfigi-pilot:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -131,6 +137,12 @@ jobs:
         run: python3 scripts/test_mar_review.py
       - name: Probe public Infineon source
         run: python3 scripts/mar_source_probe.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: insider-panel-mar
+          path: insider-panel-mar.json
+          if-no-files-found: error
+          retention-days: 3
   rheinmetall-pilot:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -148,3 +160,26 @@ jobs:
       - uses: actions/checkout@v4
       - name: Test common insider panel interface
         run: python3 scripts/test_insider_panel.py
+
+  dashboard-pilot:
+    needs: [pilot, mar-pilot, interface-pilot]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 scripts/test_insider_dashboard.py
+      - uses: actions/download-artifact@v4
+        with:
+          name: insider-panel-sec
+          path: inputs/sec
+      - uses: actions/download-artifact@v4
+        with:
+          name: insider-panel-mar
+          path: inputs/mar
+      - run: python3 scripts/insider_dashboard.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: insider-dashboard
+          path: insider-dashboard.json
+          if-no-files-found: error
+          retention-days: 3
