@@ -122,6 +122,31 @@ def row_summary(rows):
                 bucket["valid_date"]+=1
     return {"data_rows":len(rows),"widths":widths,"columns":columns,"unique_rows":len({tuple(r) for r in rows})}
 
+def url_candidates(payloads):
+    # Nuxt can serialize strings directly or via function parameter aliases.
+    pattern=re.compile(r'''(?:^|[,{])\s*(?:"url"|'url'|url)\s*:\s*("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_$][\w$]*)''')
+    counts={}
+    paths={}
+    for s in payloads:
+        for m in pattern.finditer(s):
+            token=m.group(1)
+            if not token.startswith('"'):
+                kind="single_quoted" if token.startswith("'") else "alias_or_keyword"
+            else:
+                try:
+                    value=json.loads(token)
+                    u=urlsplit(urljoin(URL,value))
+                    if value and u.scheme=="https" and u.hostname=="www.rheinmetall.com" and not u.username and not u.password and u.port in (None,443):
+                        kind="same_host_literal"
+                        shape="/".join(part if part in ("de","en","ir-data","investor-relations","veroeffentlichungen","managers-transactions") else "[segment]" for part in u.path.split("/"))
+                        paths[shape]=paths.get(shape,0)+1
+                    else:
+                        kind="other_literal"
+                except ValueError:
+                    kind="unsupported_literal"
+            counts[kind]=counts.get(kind,0)+1
+    return {"value_shapes":counts,"same_host_path_shapes":paths,"assessment":"literal_candidates_only_no_requests"}
+
 def embedded_summary(scripts):
     payloads=[s for s in scripts if re.search(r"\b(?:window\.)?__NUXT__\s*=",s)]
     terms=("isin","transactionDate","publicationDate","transactionType","price","volume","currency","quantity","managersTransactions","directorsDealings","financialInstrument","person","position","totalPages","totalCount")
@@ -136,7 +161,7 @@ def embedded_summary(scripts):
     counts={}
     for term in terms:
         counts[term]=sum(len(re.findall(r"(?<![\w$])"+re.escape(term)+r"(?![\w$])",s,re.I)) for s in payloads)
-    return {"inline_scripts":len(scripts),"nuxt_payloads":len(payloads),"payload_chars":sum(map(len,payloads)),"field_token_mentions":counts,"candidate_property_names":dict(sorted(keys.items(),key=lambda x:(-x[1],x[0]))[:60]),"assessment":"lexical_only_not_parsed"}
+    return {"inline_scripts":len(scripts),"nuxt_payloads":len(payloads),"payload_chars":sum(map(len,payloads)),"field_token_mentions":counts,"url_candidates":url_candidates(payloads),"candidate_property_names":dict(sorted(keys.items(),key=lambda x:(-x[1],x[0]))[:60]),"assessment":"lexical_only_not_parsed"}
 
 def inspect(html):
     p=Index()
