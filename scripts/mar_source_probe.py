@@ -428,7 +428,23 @@ def preparation_summary(segments):
             counts[reason]=counts.get(reason,0)+1
     return {"candidates":len(records),"structured_candidates":sum(r["status"]=="structured_candidate" for r in records),"review_required":sum(r["status"]=="review_required" for r in records),"review_reasons":counts,"unique_candidate_ids":len({r["candidate_id"] for r in records}),"assessment":"content_fingerprint_only_no_persistence"}
 
-def split_diagnostics(html):
+def storage_replay(records):
+    import sqlite3
+    from contextlib import closing
+    from datetime import datetime, timezone
+    from mar_store import ingest
+    now=datetime.now(timezone.utc).isoformat()
+    with closing(sqlite3.connect(":memory:")) as db:
+        first=ingest(db,records,now)
+        second=ingest(db,records,now)
+        stored=[json.loads(r[0]) for r in db.execute("SELECT payload FROM mar_candidates")]
+        expected={r["candidate_id"]:r for r in records}
+        actual={r["candidate_id"]:r for r in stored}
+        if first["historical"]!=len(records) or second!={"historical":0,"newly_observed":0,"known":len(records),"changed_metadata":0} or actual!=expected:
+            raise RuntimeError("MAR storage replay mismatch")
+        return {"first":first,"replay":second,"stored":len(stored),"review_required":sum(r["status"]=="review_required" for r in stored),"payloads_preserved":True,"assessment":"temporary_memory_only"}
+
+def split_diagnostics(html, replay=False):
     p=NoticeBlocks()
     p.feed(html)
     labels=("Date of the transaction","Surname, name","Type of transaction","Date of publication")
@@ -452,7 +468,11 @@ def split_diagnostics(html):
             end=matches[i+4].start() if i+4<len(matches) else len(b)
             candidates.append(b[start:end].strip())
     unique=list(dict.fromkeys(candidates))
-    return {"first_label_sequences":sequences,"boundary_diagnostics":boundary_diagnostics(p.blocks),"markup_boundary_diagnostics":markup_boundary_diagnostics(html),"cycle_candidates":len(candidates),"exact_segment_duplicates":len(candidates)-len(unique),"unique_segments":len(unique),"rejected_containers":rejected,"coverage":"unverified","boundary_status":"provisional","preparation":preparation_summary(unique),"normalization":normalization_summary(unique),"samples":[{"characters":len(b),"isin_mentions":b.count("DE0006231004"),"volume_labels":b.casefold().count("volume of transaction")} for b in unique[:5]]}
+    report={"first_label_sequences":sequences,"boundary_diagnostics":boundary_diagnostics(p.blocks),"markup_boundary_diagnostics":markup_boundary_diagnostics(html),"cycle_candidates":len(candidates),"exact_segment_duplicates":len(candidates)-len(unique),"unique_segments":len(unique),"rejected_containers":rejected,"coverage":"unverified","boundary_status":"provisional","preparation":preparation_summary(unique),"normalization":normalization_summary(unique),"samples":[{"characters":len(b),"isin_mentions":b.count("DE0006231004"),"volume_labels":b.casefold().count("volume of transaction")} for b in unique[:5]]}
+
+    if replay:
+        report["storage_replay"]=storage_replay(prepare_notice_candidates(unique))
+    return report
 
 def main():
     try:
@@ -468,12 +488,14 @@ def main():
             result=inspect(html)
             print("MAR structure: "+json.dumps(structure(html)))
             print("MAR blocks: "+json.dumps(extract_blocks(html)))
-            print("MAR split: "+json.dumps(split_diagnostics(html)))
+            print("MAR split: "+json.dumps(split_diagnostics(html,replay=True)))
             result["http_status"]=response.status
             result["bytes"]=len(raw)
     except Exception as exc:
         result={"status":"unavailable","error":str(exc)}
     print("MAR source probe: "+json.dumps({"source_url":URL,**result}))
+    if result.get("status")=="unavailable":
+        raise SystemExit(1)
 
 if __name__=="__main__":
     main()
