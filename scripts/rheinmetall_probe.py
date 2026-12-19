@@ -125,10 +125,18 @@ def row_summary(rows):
 def embedded_summary(scripts):
     payloads=[s for s in scripts if re.search(r"\b(?:window\.)?__NUXT__\s*=",s)]
     terms=("isin","transactionDate","publicationDate","transactionType","price","volume","currency","quantity","managersTransactions","directorsDealings","financialInstrument","person","position","totalPages","totalCount")
+    # Inspect literal property names only; never execute the serialized state.
+    key_pattern=re.compile(r'''(?:^|[,{])\s*(?:"([A-Za-z_$][\w$]*)"|'([A-Za-z_$][\w$]*)'|([A-Za-z_$][\w$]*))\s*:''')
+    keys={}
+    for s in payloads:
+        for match in key_pattern.finditer(s):
+            key=next(x for x in match.groups() if x is not None)
+            if re.search(r"transaction|dealing|instrument|date|publish|person|position|price|volume|currency|quantity|identifier|^id$|^uuid$|^url$|detail|page|total|^isin$",key,re.I):
+                keys[key]=keys.get(key,0)+1
     counts={}
     for term in terms:
         counts[term]=sum(len(re.findall(r"(?<![\w$])"+re.escape(term)+r"(?![\w$])",s,re.I)) for s in payloads)
-    return {"inline_scripts":len(scripts),"nuxt_payloads":len(payloads),"payload_chars":sum(map(len,payloads)),"field_token_mentions":counts,"assessment":"lexical_only_not_parsed"}
+    return {"inline_scripts":len(scripts),"nuxt_payloads":len(payloads),"payload_chars":sum(map(len,payloads)),"field_token_mentions":counts,"candidate_property_names":dict(sorted(keys.items(),key=lambda x:(-x[1],x[0]))[:60]),"assessment":"lexical_only_not_parsed"}
 
 def inspect(html):
     p=Index()
