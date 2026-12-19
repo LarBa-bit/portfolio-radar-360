@@ -417,7 +417,7 @@ def prepare_notice_candidates(segments):
             reasons.append("trailing_context_unassigned")
         if not row["transaction_date"] or not row["isin"]:
             reasons.append("identity_fields_incomplete")
-        records.append({"candidate_id":"MAR:infineon:"+hashlib.sha256(segment.encode("utf-8")).hexdigest(),"raw_segment":segment,"trailing_context":extra,"review_reasons":reasons,"status":"review_required" if reasons else "structured_candidate","boundary_status":"provisional"})
+        records.append({"candidate_id":"MAR:infineon:"+hashlib.sha256(segment.encode("utf-8")).hexdigest(),"raw_segment":segment,"isin":row["isin"],"transaction_date":row["transaction_date"],"publication_date":row["publication_date"],"category":transaction_category(segment),"financial_groups":json.loads(json.dumps(financial_groups(segment),default=str)),"trailing_context":extra,"review_reasons":reasons,"status":"review_required" if reasons else "structured_candidate","boundary_status":"provisional"})
     return records
 
 def preparation_summary(segments):
@@ -442,7 +442,10 @@ def storage_replay(records):
         actual={r["candidate_id"]:r for r in stored}
         if first["historical"]!=len(records) or second!={"historical":0,"newly_observed":0,"known":len(records),"changed_metadata":0} or actual!=expected:
             raise RuntimeError("MAR storage replay mismatch")
-        return {"first":first,"replay":second,"stored":len(stored),"review_required":sum(r["status"]=="review_required" for r in stored),"payloads_preserved":True,"assessment":"temporary_memory_only"}
+        from mar_review import review
+        from datetime import date
+        analysis=review(stored,date.fromisoformat(now[:10]))
+        return {"review":analysis,"first":first,"replay":second,"stored":len(stored),"review_required":sum(r["status"]=="review_required" for r in stored),"payloads_preserved":True,"assessment":"temporary_memory_only"}
 
 def split_diagnostics(html, replay=False):
     p=NoticeBlocks()
