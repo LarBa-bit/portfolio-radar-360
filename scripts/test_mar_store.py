@@ -1,6 +1,6 @@
 import sqlite3
 import unittest
-from mar_source_probe import prepare_notice_candidates
+from mar_source_probe import prepare_notice_candidates, storage_replay
 from mar_store import ingest
 
 class TestStore(unittest.TestCase):
@@ -25,6 +25,12 @@ class TestStore(unittest.TestCase):
             ingest(self.db,[self.rows[0],dict(self.rows[1],candidate_id="bad")],"t1")
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM mar_candidates").fetchone()[0],0)
         self.assertEqual(ingest(self.db,self.rows,"t2")["historical"],2)
+    def test_live_replay_helper(self):
+        result=storage_replay(self.rows)
+        self.assertEqual(result["stored"],2)
+        self.assertEqual(result["review_required"],1)
+        self.assertEqual(result["replay"]["known"],2)
+        self.assertTrue(result["payloads_preserved"])
     def test_empty(self):
         with self.assertRaises(ValueError):
             ingest(self.db,[],"t1")
