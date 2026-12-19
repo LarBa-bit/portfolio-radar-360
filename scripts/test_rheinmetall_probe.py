@@ -27,6 +27,10 @@ class TestIndex(unittest.TestCase):
     def test_property_names(self):
         r=inspect('<script>window.__NUXT__={transactionType:"purchase",id:123,"publicationDate":"example",unrelated:"secret"}</script>')["embedded_state"]
         self.assertEqual(r["candidate_property_names"],{"transactionType":1,"id":1,"publicationDate":1})
+    def test_url_candidates(self):
+        r=inspect('<script>window.__NUXT__=[{url:"/de/ir-data/example/123"},{url:a},{url:"https://example.com/x"}]</script>')["embedded_state"]["url_candidates"]
+        self.assertEqual(r["value_shapes"],{"same_host_literal":1,"alias_or_keyword":1,"other_literal":1})
+        self.assertEqual(r["same_host_path_shapes"],{"/de/ir-data/[segment]/[segment]":1})
     def test_empty(self):
         self.assertEqual(inspect("<p>empty</p>")["unique_detail_links"],0)
 
