@@ -12,6 +12,12 @@ class TestIndex(unittest.TestCase):
         self.assertEqual(r["widths"],{"2":2})
         self.assertEqual(r["columns"]["1"]["valid_date"],1)
         self.assertEqual(r["columns"]["2"]["empty"],1)
+    def test_interactive_markers(self):
+        r=inspect('<script src="/assets/app.js"></script><script src="https://example.com/x.js"></script><table><tr class="clickable"><td><i class="arrow"></i></td></tr></table><div class="pagination"></div>')
+        self.assertEqual(r["same_host_script_paths"],["/assets/app.js"])
+        self.assertEqual(r["row_classes"],{"clickable":1})
+        self.assertEqual(r["icon_classes"],{"arrow":1})
+        self.assertEqual(r["pagination_markers"],{"pagination":1})
     def test_empty(self):
         self.assertEqual(inspect("<p>empty</p>")["unique_detail_links"],0)
 
