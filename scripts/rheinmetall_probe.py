@@ -26,7 +26,24 @@ class Index(HTMLParser):
         self.header_rows=[]
         self.row_tags={}
         self.detail_path_mentions=0
+        self.scripts=set()
+        self.row_classes={}
+        self.pagination_markers={}
+        self.icon_classes={}
     def handle_starttag(self,tag,attrs):
+        attributes=dict(attrs)
+        if tag=="script" and attributes.get("src"):
+            u=urlsplit(urljoin(URL,attributes["src"]))
+            if u.scheme=="https" and u.hostname=="www.rheinmetall.com":
+                self.scripts.add(u.path)
+        classes=(attributes.get("class") or "").split()
+        for token in classes:
+            if re.search(r"paginat|load.more|next.page|page.size",token,re.I):
+                self.pagination_markers[token]=self.pagination_markers.get(token,0)+1
+        if self.table_depth and tag in ("tr","i"):
+            target=self.row_classes if tag=="tr" else self.icon_classes
+            for token in classes:
+                target[token]=target.get(token,0)+1
         if tag=="tr":
             self.rows+=1
             if self.table_depth:
@@ -99,7 +116,7 @@ def row_summary(rows):
 def inspect(html):
     p=Index()
     p.feed(html)
-    return {"tables":p.tables,"rows":p.rows,"row_summary":row_summary(p.data_rows),"row_tags":p.row_tags,"embedded_ir_path_mentions":len(re.findall(r"/(?:de|en)/ir-data/",html,re.I)),"table_cells":p.table_cells,"headers":p.headers[:30],"cell_shapes":dict(sorted(p.cell_shapes.items(),key=lambda x:-x[1])[:30]),"table_attributes":p.table_attributes,"table_link_shapes":dict(list(p.table_link_shapes.items())[:30]),"detail_links":len(p.links),"unique_detail_links":len(set(p.links)),"unique_detail_ids":len({x.rsplit("/",1)[1] for x in p.links}),"assessment":"index_structure_only"}
+    return {"tables":p.tables,"rows":p.rows,"row_summary":row_summary(p.data_rows),"row_tags":p.row_tags,"row_classes":p.row_classes,"icon_classes":p.icon_classes,"pagination_markers":p.pagination_markers,"same_host_script_paths":sorted(p.scripts)[:30],"embedded_ir_path_mentions":len(re.findall(r"/(?:de|en)/ir-data/",html,re.I)),"table_cells":p.table_cells,"headers":p.headers[:30],"cell_shapes":dict(sorted(p.cell_shapes.items(),key=lambda x:-x[1])[:30]),"table_attributes":p.table_attributes,"table_link_shapes":dict(list(p.table_link_shapes.items())[:30]),"detail_links":len(p.links),"unique_detail_links":len(set(p.links)),"unique_detail_ids":len({x.rsplit("/",1)[1] for x in p.links}),"assessment":"index_structure_only"}
 
 def main():
     with urlopen(Request(URL,headers={"User-Agent":"PortfolioRadar public-source feasibility probe","Accept":"text/html"}),timeout=30) as response:
