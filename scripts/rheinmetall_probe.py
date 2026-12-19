@@ -168,6 +168,44 @@ def inspect(html):
     p.feed(html)
     return {"tables":p.tables,"rows":p.rows,"row_summary":row_summary(p.data_rows),"row_tags":p.row_tags,"embedded_state":embedded_summary(p.inline_scripts),"row_classes":p.row_classes,"icon_classes":p.icon_classes,"pagination_markers":p.pagination_markers,"same_host_script_paths":sorted(p.scripts)[:30],"embedded_ir_path_mentions":len(re.findall(r"/(?:de|en)/ir-data/",html,re.I)),"table_cells":p.table_cells,"headers":p.headers[:30],"cell_shapes":dict(sorted(p.cell_shapes.items(),key=lambda x:-x[1])[:30]),"table_attributes":p.table_attributes,"table_link_shapes":dict(list(p.table_link_shapes.items())[:30]),"detail_links":len(p.links),"unique_detail_links":len(set(p.links)),"unique_detail_ids":len({x.rsplit("/",1)[1] for x in p.links}),"assessment":"index_structure_only"}
 
+def detail_urls(html):
+    p=Index()
+    p.feed(html)
+    result=[]
+    for s in p.inline_scripts:
+        if not re.search(r"\b(?:window\.)?__NUXT__\s*=",s):
+            continue
+        for m in re.finditer(r'''(?:^|[,{])\s*(?:"url"|'url'|url)\s*:\s*("(?:\\.|[^"\\])*")''',s):
+            try:
+                u=urlsplit(urljoin(URL,json.loads(m.group(1))))
+                if u.scheme=="https" and u.netloc=="www.rheinmetall.com" and not u.query and not u.fragment and re.fullmatch(r"/de/ir-data/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+/?",u.path):
+                    result.append("https://www.rheinmetall.com"+u.path)
+            except ValueError:
+                continue
+    return list(dict.fromkeys(result))
+
+def probe_details(html):
+    from urllib.request import build_opener, HTTPRedirectHandler
+    import time
+    class NoRedirect(HTTPRedirectHandler):
+        def redirect_request(self,*args,**kwargs):
+            return None
+    urls=detail_urls(html)
+    results=[]
+    for url in urls[:2]:
+        try:
+            with build_opener(NoRedirect()).open(Request(url,headers={"User-Agent":"PortfolioRadar public-source feasibility probe","Accept":"text/html,application/json"}),timeout=15) as response:
+                raw=response.read(2*1024*1024+1)
+                if len(raw)>2*1024*1024:
+                    raise ValueError("limit")
+                content=raw.decode(response.headers.get_content_charset() or "utf-8",errors="replace")
+                terms=("ISIN","Transaktionsdatum","Datum des Geschäfts","Preis","Volumen","Währung","price","volume","currency")
+                results.append({"status":response.status,"content_type":response.headers.get_content_type(),"bytes":len(raw),"field_mentions":{t:len(re.findall(r"\b"+re.escape(t)+r"\b",content,re.I)) for t in terms}})
+        except Exception as exc:
+            results.append({"error_type":type(exc).__name__,"http_status":getattr(exc,"code",None)})
+        time.sleep(0.5)
+    return {"unique_candidates":len(urls),"attempted":len(results),"results":results,"assessment":"bounded_detail_feasibility_only"}
+
 def main():
     with urlopen(Request(URL,headers={"User-Agent":"PortfolioRadar public-source feasibility probe","Accept":"text/html"}),timeout=30) as response:
         if urlsplit(response.geturl()).hostname!="www.rheinmetall.com" or response.headers.get_content_type()!="text/html":
@@ -175,7 +213,9 @@ def main():
         raw=response.read(LIMIT+1)
         if len(raw)>LIMIT:
             raise ValueError("response exceeds limit")
-        result=inspect(raw.decode(response.headers.get_content_charset() or "utf-8",errors="replace"))
+        html=raw.decode(response.headers.get_content_charset() or "utf-8",errors="replace")
+        result=inspect(html)
+        result["detail_probe"]=probe_details(html)
         print("Rheinmetall MAR probe: "+json.dumps(dict(result,http_status=response.status,bytes=len(raw))))
         if not result["table_cells"] and not result["unique_detail_links"]:
             raise SystemExit("No table cells or supported detail links discovered")
