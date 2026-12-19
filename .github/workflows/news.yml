@@ -75,6 +75,13 @@ jobs:
         run: python3 scripts/test_opportunity_collect.py
       - name: Test central company identity
         run: python3 scripts/test_company_identity.py
+      - name: Test Wikidata ISIN pilot
+        run: python3 scripts/wikidata_isin_pilot.py --self-test
+      - name: Probe Wikidata ISIN coverage (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          python3 scripts/wikidata_isin_pilot.py | tee wikidata_pilot_summary.txt
+          cat wikidata_pilot_summary.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Test Xetra directory
         run: python3 scripts/test_xetra_directory.py
       - name: Test company directory
