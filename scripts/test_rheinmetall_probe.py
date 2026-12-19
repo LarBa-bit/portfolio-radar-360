@@ -6,6 +6,12 @@ class TestIndex(unittest.TestCase):
         html='<table><tr><td><a href="/de/ir-data/example/123">x</a><a href="/de/ir-data/example/123?x=1">x</a><a href="https://example.com/de/ir-data/example/456">x</a><a href="/de/ir-data/example/not-id">x</a></td></tr></table>'
         r=inspect(html)
         self.assertEqual((r["tables"],r["rows"],r["detail_links"],r["unique_detail_links"],r["unique_detail_ids"]),(1,1,2,1,1))
+    def test_rows(self):
+        r=inspect("<table><tr><th>Datum</th><th>Art</th></tr><tr><td>19.12.2026</td><td>Kauf</td></tr><tr><td>31.02.2026</td><td></td></tr></table>")["row_summary"]
+        self.assertEqual(r["data_rows"],2)
+        self.assertEqual(r["widths"],{"2":2})
+        self.assertEqual(r["columns"]["1"]["valid_date"],1)
+        self.assertEqual(r["columns"]["2"]["empty"],1)
     def test_empty(self):
         self.assertEqual(inspect("<p>empty</p>")["unique_detail_links"],0)
 
