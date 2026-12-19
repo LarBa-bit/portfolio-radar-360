@@ -131,6 +131,56 @@ body.radar-research{min-height:100vh;max-width:1080px;padding:32px 32px 48px;bac
 .news-view .news-empty{padding:18px;border:1px solid #35485e;border-radius:12px;color:#c5d5e6;background:#141f2e}
 @media(max-width:600px){#panel .news-view article.news-card{padding:14px 13px}.news-view .feedfilters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:365px){.news-view .feedfilters{grid-template-columns:1fr}}
+
+/* Consistent, compact risk and opportunity research cards. */
+.research-results{min-width:0;display:flex;flex-direction:column;gap:12px}
+.research-results>p{margin:0;color:#b9c9d9;font-size:.88rem}
+.research-results .research-data{padding:13px 15px;border:1px solid #2d4054;background:#141f2e;border-radius:13px;color:#c5d5e6}
+.research-results .research-warning{padding:12px 14px;border:1px solid #765335;background:#302720;border-radius:12px;color:#ffd2a5}
+.research-results .research-explanation{border:1px solid #2d4054;background:#121e2c;border-radius:12px;padding:12px 14px;margin:0;font-size:.85rem;color:#bdcddd}
+.research-results .research-explanation summary{color:#c2d7ea;font-weight:600;line-height:1.5}
+.research-results .research-explanation p{margin:8px 0 0}
+.research-results .metrics{grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:9px}
+.research-results .metric{padding:12px;border:1px solid #2d4054;background:#152333;border-radius:12px;min-width:0}
+.research-results .metric b{font-size:clamp(1.3rem,3vw,1.8rem);font-variant-numeric:tabular-nums}
+.research-results .metric span{font-size:.82rem;color:#c2d1e0;overflow-wrap:anywhere}
+.research-results .feedfilters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:10px;margin:0}
+.research-results .research-filter{display:flex;flex-direction:column;gap:5px;color:#b8c8da;font-weight:600;font-size:.8rem;min-width:0}
+.research-results .research-filter select{width:100%;min-width:0;min-height:44px;background:#172536;border-color:#354b62;border-radius:10px;color:#edf4fc;font-size:.86rem;font-weight:400}
+.research-results .research-filter select:disabled{opacity:.6}
+.research-results .research-list{display:grid;gap:12px}
+#panel .research-results article{margin:0;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:17px 18px;border:1px solid #2d4054;border-left:3px solid var(--research-accent,#70869d);border-radius:14px;background:#152333}
+#panel .research-results .risk-card[data-priority="high"]{--research-accent:#ff8585}
+#panel .research-results .risk-card[data-priority="medium"]{--research-accent:#ffbd75}
+#panel .research-results .risk-card[data-priority="low"]{--research-accent:#d5c783}
+#panel .research-results .opportunity-card[data-priority="very_high"],#panel .research-results .opportunity-card[data-priority="interesting"]{--research-accent:#55d9a1}
+#panel .research-results .opportunity-card[data-priority="watch"]{--research-accent:#ffbd75}
+#panel .research-results .opportunity-card[data-priority="low"]{--research-accent:#a7b6c8}
+.research-results .research-card-top{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.research-results .signal{font-size:.77rem;line-height:1.4;font-weight:600;padding:4px 8px;border-radius:7px;overflow-wrap:anywhere}
+.research-results .research-card-title{font-size:clamp(1rem,2.4vw,1.15rem);line-height:1.45;font-weight:650;flex:none;min-width:0;overflow-wrap:anywhere}
+.research-results .research-meta{font-size:.82rem;line-height:1.5;color:#b7c8da;overflow-wrap:anywhere}
+.research-results .research-tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.research-results .research-tag{font-size:.78rem;color:#c4d6e8;border:1px solid #3b5064;background:#1a2c3c;border-radius:7px;padding:4px 8px;overflow-wrap:anywhere}
+.research-results .research-source{border-top:1px solid #2d4054;padding-top:10px;margin-top:2px;align-self:stretch;font-size:.86rem;font-weight:600}
+.research-results .research-list details{padding:10px 0 0;margin:0;border-top:1px solid #2d4054;font-size:.86rem;color:#c4d1e0}
+.research-results .research-list details summary{color:#bad0e6;line-height:1.55;overflow-wrap:anywhere}
+.research-results .research-list details p{margin:8px 0;overflow-wrap:anywhere}
+.research-results .opportunity-header{justify-content:space-between;align-items:flex-start;gap:12px}
+.research-results .opportunity-header>div{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.research-results .opportunity-score-line{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.research-results .opportunity-score{font-size:clamp(1.6rem,4vw,2rem);font-variant-numeric:tabular-nums;color:#eaf4fb;font-weight:700}
+.research-results .opportunity-score-label{font-size:.82rem;color:#b5c7d9}
+.research-results .opportunity-card progress{height:8px;accent-color:var(--research-accent,#55d9a1)}
+.research-results .opportunity-totals>div{padding:10px 12px;border-color:#34485c;background:#111e2c;border-radius:10px}
+.research-results .opportunity-totals b{font-size:1.35rem}
+.research-results .opportunity-totals small{font-size:.8rem}
+.research-results .opportunity-coverage{margin:0;border-radius:12px;background:#121e2c;border-color:#2d4054}
+.research-results .opportunity-coverage summary{color:#c2d7ea;font-size:.85rem}
+.research-results .research-count{margin:0;font-size:.9rem;color:#c5d5e6}
+.research-results .research-empty{padding:16px;border:1px solid #35485e;border-radius:12px;background:#141f2e;color:#c5d5e6}
+@media(max-width:600px){#panel .research-results article{padding:14px 13px}.research-results .feedfilters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:365px){.research-results .feedfilters{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -394,25 +444,39 @@ async function loadRisk(target,personal=false){
   const relation=x=>byUrl.get(x.url)?.relationship;
   const pairs=Array.isArray(review?.event_review?.pairs)?review.event_review.pairs:[];
   const related=x=>[...new Set(pairs.filter(p=>Array.isArray(p.urls)&&p.urls.includes(x.url)).flatMap(p=>p.urls).filter(u=>u!==x.url))].map(u=>rows.find(y=>y.url===u)).filter(Boolean);
-  target.replaceChildren();
-  const info=document.createElement('p');info.textContent='Datenstand: '+new Date(data.updated).toLocaleString('de-DE')+' · '+rows.length+' Risikohinweise';target.append(info);
-  const note=document.createElement('p');note.className='muted';note.textContent='Schlagwortbasierte Recherchehinweise aus Nachrichtenüberschriften, keine bestätigten Risiken. Die Priorität ist regelbasiert. Watchlist-Abgleich unterscheidet ISIN-Treffer und ungeprüfte Namenstreffer; Treffer können fehlen.';target.append(note);
-  if(Array.isArray(data.errors)&&data.errors.length){const warning=document.createElement('p');warning.textContent='Teilabruf fehlgeschlagen – Hinweise können fehlen.';target.append(warning)}
-  const experimental=document.createElement('p');experimental.className='muted';experimental.textContent=review?'Experimentelle Einordnung nach Überschriften und Unternehmensverzeichnis. Verknüpfungen sind mögliche Mehrfachmeldungen, keine Bestätigung. Prioritäten bleiben unverändert.':'Erweiterte Risikoanalyse nicht verfügbar oder Datenstand abweichend. Standardansicht bleibt verfügbar.';target.append(experimental);
+  target.replaceChildren();target.classList.add('research-results','risk-results');
+  const info=document.createElement('p');info.className='research-data';info.textContent='Datenstand: '+new Date(data.updated).toLocaleString('de-DE')+' · '+rows.length+' Risikohinweise';target.append(info);
+  const note=document.createElement('p');note.className='muted';note.textContent='Schlagwortbasierte Recherchehinweise aus Nachrichtenüberschriften, keine bestätigten Risiken. Die Priorität ist regelbasiert. Watchlist-Abgleich unterscheidet ISIN-Treffer und ungeprüfte Namenstreffer; Treffer können fehlen.';const explain=document.createElement('details'),head=document.createElement('summary');explain.className='research-explanation';head.textContent='Regelbasierte Recherchepriorität · keine bestätigten Risiken';explain.append(head,note);target.append(explain);
+  if(Array.isArray(data.errors)&&data.errors.length){const warning=document.createElement('p');warning.className='research-warning';warning.textContent='Teilabruf fehlgeschlagen – Hinweise können fehlen.';target.append(warning)}
+  const experimental=document.createElement('p');experimental.className='muted';experimental.textContent=review?'Experimentelle Einordnung nach Überschriften und Unternehmensverzeichnis. Verknüpfungen sind mögliche Mehrfachmeldungen, keine Bestätigung. Prioritäten bleiben unverändert.':'Erweiterte Risikoanalyse nicht verfügbar oder Datenstand abweichend. Standardansicht bleibt verfügbar.';explain.append(experimental);
   const metrics=document.createElement('div');metrics.className='metrics';target.append(metrics);
   const controls=document.createElement('div');controls.className='feedfilters';target.append(controls);
-  function select(label,options){const s=document.createElement('select');s.setAttribute('aria-label',label);for(const [v,t] of options){const o=document.createElement('option');o.value=v;o.textContent=t;s.append(o)}controls.append(s);return s}
-  const scope=select('Watchlist-Filter',[['all','Alle Meldungen'],['match','Meine Watchlist']]);if(personal){scope.value='match';scope.hidden=true;const p=document.createElement('p');p.className='muted';p.textContent='Nur Hinweise zu deiner lokalen Watchlist. Eine Namensübereinstimmung bestätigt weder Identität noch tatsächliche Betroffenheit.';target.insertBefore(p,metrics)}
+  function select(label,options,visible=true){const s=document.createElement('select');s.setAttribute('aria-label',label);for(const [v,t] of options){const o=document.createElement('option');o.value=v;o.textContent=t;s.append(o)}if(visible){const field=document.createElement('label');field.className='research-filter';field.textContent=label;field.append(s);controls.append(field)}return s}
+  const scope=select('Watchlist-Filter',[['all','Alle Meldungen'],['match','Meine Watchlist']],!personal);if(personal){scope.value='match';scope.hidden=true;const p=document.createElement('p');p.className='muted';p.textContent='Nur Hinweise zu deiner lokalen Watchlist. Eine Namensübereinstimmung bestätigt weder Identität noch tatsächliche Betroffenheit.';target.insertBefore(p,metrics)}
   const priority=select('Recherchepriorität',[['all','Alle Prioritäten'],...Object.entries(labels).map(([k,v])=>[k,v[0]])]);
   const category=select('Risikokategorie',[['','Alle Kategorien'],...[...new Set(rows.flatMap(x=>x.categories))].sort().map(x=>[x,x])]);
   const relationship=select('Zusammenhang',[['all','Alle Zusammenhänge'],...Object.entries(relations).map(([k,v])=>[k,v[0]]),['analyst','Analystenbewertungen'],['related','Mögliche Mehrfachmeldungen']]);relationship.disabled=!review;
-  const list=document.createElement('div');target.append(list);
+  const count=document.createElement('p');count.className='research-count';count.setAttribute('aria-live','polite');const list=document.createElement('div');list.className='research-list';target.append(count,list);
   function render(){
    const selected=rows.filter(x=>(scope.value==='all'||watched(x))&&(priority.value==='all'||x.level===priority.value)&&(!category.value||x.categories.includes(category.value))&&(relationship.value==='all'||(relationship.value==='analyst'?analyst(x):relationship.value==='related'?related(x).length>0:relation(x)===relationship.value)));
-   metrics.replaceChildren();list.replaceChildren();
+   metrics.replaceChildren();list.replaceChildren();count.textContent=selected.length+' von '+rows.length+' Recherchehinweisen';
    for(const [k,[label,cls]] of Object.entries(labels)){const m=document.createElement('div'),b=document.createElement('b'),t=document.createElement('span');m.className='metric';b.textContent=String(selected.filter(x=>x.level===k).length);b.className=cls;b.style.color='var(--risk-'+k+')';t.textContent=label;m.append(b,t);metrics.append(m)}
-   if(!selected.length)list.textContent='Keine passenden Recherchehinweise. Das bedeutet nicht, dass keine Risiken bestehen.';
-   for(const x of selected){const a=document.createElement('article'),tag=document.createElement('span'),n=document.createElement('strong'),meta=document.createElement('small');tag.className='signal '+labels[x.level][1];tag.textContent=labels[x.level][0];n.textContent=x.title;meta.textContent=[x.categories.join(', '),x.source,x.date?new Date(x.date).toLocaleString('de-DE'):'',watched(x)?(newsWatchMatch(x).exact.length?'ISIN-Treffer':'Ungeprüfter Namenstreffer'):''].filter(Boolean).join(' · ');a.append(tag,n,meta,link('Originalmeldung',x.url));const wm=newsWatchMatch(x);if(wm.exact.length||wm.named.length){const p=document.createElement('small');p.className='muted';p.textContent=[wm.exact.length?'ISIN-Treffer: '+wm.exact.join(', '):'',wm.named.length?'Ungeprüfter Namenstreffer: '+wm.named.join(', '):''].filter(Boolean).join(' · ');a.append(p)}const rel=relations[relation(x)];if(rel){const t=document.createElement('span');t.className='signal '+rel[1];t.textContent=rel[0];a.append(t)}if(analyst(x)){const t=document.createElement('span');t.className='signal neutral';t.style.color='#60a5fa';t.textContent='Analystenbewertung';a.append(t)}const others=related(x);if(others.length){const d=document.createElement('details'),h=document.createElement('summary');h.textContent='Mögliche Mehrfachmeldungen ('+others.length+')';d.append(h);for(const y of others){const p=document.createElement('p');p.append(document.createTextNode(y.title+' · '),link('Quelle',y.url));d.append(p)}a.append(d)}list.append(a)}
+
+   if(!selected.length){const empty=document.createElement('p');empty.className='research-empty';empty.textContent='Keine passenden Recherchehinweise. Das bedeutet nicht, dass keine Risiken bestehen.';list.append(empty)}
+   const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e};
+   for(const x of selected){
+    const a=el('article',undefined,'risk-card');a.dataset.priority=x.level;
+    const top=el('div',undefined,'research-card-top');top.append(el('span',labels[x.level][0],'signal '+labels[x.level][1]));
+    const date=new Date(x.date||'');top.append(el('small','Meldungsdatum laut Datenquelle: '+(Number.isFinite(date.getTime())?date.toLocaleString('de-DE'):'unbekannt'),'research-meta'));
+    const n=el('strong',x.title,'research-card-title');a.append(top,n,el('small',(x.source||'Quelle unbekannt')+' · Originaldatum ungeprüft','research-meta'));
+    const tags=el('div',undefined,'research-tags');for(const cat of x.categories)tags.append(el('span',cat,'research-tag'));
+    const rel=relations[relation(x)];if(rel)tags.append(el('span',rel[0],'signal '+rel[1]));
+    if(analyst(x)){const t=el('span','Analystenbewertung','signal neutral');t.style.color='#60a5fa';tags.append(t)}
+    a.append(tags);
+    const wm=newsWatchMatch(x);if(wm.exact.length||wm.named.length)a.append(el('small',[wm.exact.length?'ISIN-Treffer: '+wm.exact.join(', '):'',wm.named.length?'Ungeprüfter Namenstreffer: '+wm.named.join(', '):''].filter(Boolean).join(' · '),'research-meta'));
+    const others=related(x);if(others.length){const d=el('details');d.append(el('summary','Mögliche Mehrfachmeldungen ('+others.length+')'));for(const y of others){const p=el('p');p.append(document.createTextNode(y.title+' · '),link('Quelle',y.url));d.append(p)}a.append(d)}
+    const source=link('Originalmeldung ↗',x.url);source.className='research-source';a.append(source);list.append(a);
+   }
   }
   scope.onchange=priority.onchange=category.onchange=relationship.onchange=render;render();
  }catch(e){target.textContent='Risikodaten nicht verfügbar. Bitte später erneut versuchen.'}
@@ -463,12 +527,12 @@ async function loadOpportunity(target,personal=false){
   const validRows=data.items.filter(x=>x&&typeof x.company==='string'&&typeof x.company_id==='string'&&Number.isFinite(x.score)&&x.score>=0&&x.score<=100&&Object.hasOwn(labels,x.priority)&&Array.isArray(x.positive_reasons)&&Array.isArray(x.risk_reasons)).sort((a,b)=>b.score-a.score||a.company_id.localeCompare(b.company_id));
   const rows=personal?validRows.filter(watched):validRows;
   const el=(tag,txt,cls)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;if(cls)n.className=cls;return n};
-  target.replaceChildren();
-  target.append(el('p','Datenstand: '+new Date(data.updated).toLocaleString('de-DE')+' · '+rows.length+' Recherchekandidaten'));
-  target.append(el('p','Regelbasierte Recherchepriorität, keine Erfolgswahrscheinlichkeit, Kursprognose oder Kaufempfehlung. Begrenzte SEC-Stichproben und nicht verifizierte Nachrichtenüberschriften; fehlende Signale bedeuten nicht fehlende Chancen oder Risiken.','muted'));
+  target.replaceChildren();target.classList.add('research-results','opportunity-results');
+  target.append(el('p','Datenstand: '+new Date(data.updated).toLocaleString('de-DE')+' · '+rows.length+' Recherchekandidaten','research-data'));
+  const explain=el('details',undefined,'research-explanation');explain.append(el('summary','Recherchepunkte · keine Kaufempfehlung oder Erfolgswahrscheinlichkeit'),el('p','Regelbasierte Recherchepriorität, keine Erfolgswahrscheinlichkeit, Kursprognose oder Kaufempfehlung. Begrenzte SEC-Stichproben und nicht verifizierte Nachrichtenüberschriften; fehlende Signale bedeuten nicht fehlende Chancen oder Risiken.','muted'));target.append(explain);
   const errors=data.errors&&typeof data.errors==='object'?Object.entries(data.errors).filter(([k,v])=>Array.isArray(v)&&v.length):[];
-  if(errors.length)target.append(el('p','Teilabruf fehlgeschlagen: '+errors.map(([k,v])=>k+' ('+v.length+')').join(', ')+'. Hinweise können fehlen.','watch'));
-  if(validRows.length!==data.items.length)target.append(el('p','Einige ungültige Datensätze wurden ausgeblendet.','watch'));
+  if(errors.length)target.append(el('p','Teilabruf fehlgeschlagen: '+errors.map(([k,v])=>k+' ('+v.length+')').join(', ')+'. Hinweise können fehlen.','research-warning'));
+  if(validRows.length!==data.items.length)target.append(el('p','Einige ungültige Datensätze wurden ausgeblendet.','research-warning'));
   const metrics=el('div',undefined,'metrics');
   for(const [label,count] of [['Kandidaten',rows.length],...(personal?[['ISIN-Treffer',rows.filter(x=>evidence(x).exact.length).length]]:[]),['Ab 60 Punkten',rows.filter(x=>x.score>=60).length],['Mit Risikoabzug',rows.filter(x=>x.risk_deduction>0).length]]){
    const m=el('div',undefined,'metric');m.append(el('b',String(count)),el('span',label));metrics.append(m);
@@ -485,28 +549,26 @@ async function loadOpportunity(target,personal=false){
   for(const [label,dir] of [['SEC',data.directory],['Xetra',data.xetra_directory]])if(dir?.error)coverage.append(el('p',label+': '+dir.error,'watch'));
   target.append(coverage);
   const controls=el('div',undefined,'feedfilters opportunity-filters');
-  function select(label,options){const s=el('select');s.setAttribute('aria-label',label);for(const [v,t] of options){const o=el('option',t);o.value=v;s.append(o)}controls.append(s);return s}
-  const scope=select('Watchlist-Filter',[['all','Alle Kandidaten'],['match','Meine Watchlist']]);if(personal){scope.value='match';scope.hidden=true;target.append(el('p','Lokaler Watchlist-Abgleich: ISIN hat Vorrang. Namen und sonstige Kennungen sind ungeprüfte Hinweise. Die Zuordnung bestätigt nicht die zugrunde liegenden Ereignisse.','muted'))}
+  function select(label,options,visible=true){const s=el('select');s.setAttribute('aria-label',label);for(const [v,t] of options){const o=el('option',t);o.value=v;s.append(o)}if(visible){const field=el('label',label,'research-filter');field.append(s);controls.append(field)}return s}
+  const scope=select('Watchlist-Filter',[['all','Alle Kandidaten'],['match','Meine Watchlist']],!personal);if(personal){scope.value='match';scope.hidden=true;target.append(el('p','Lokaler Watchlist-Abgleich: ISIN hat Vorrang. Namen und sonstige Kennungen sind ungeprüfte Hinweise. Die Zuordnung bestätigt nicht die zugrunde liegenden Ereignisse.','muted'))}
   const priority=select('Prioritätsfilter',[['all','Alle Prioritäten'],...Object.entries(labels).map(([k,v])=>[k,v[0]])]);
   const market=select('Kennungsfilter',[['all','Alle Kennungen'],['eu','Europäische Börsenkennung'],['isin','ISIN-basierte Kennung'],['other','Übrige / nicht eindeutig']]);
   const signal=select('Signalfilter',[['all','Alle Signale'],...Object.entries(categories).filter(([k])=>k!=='risk').map(([k,v])=>[k,v]),['risk','Mit Risikoabzug']]);
   const freshness=select('Aktualitäts-Testbewertung',[['all','Alle Testbewertungen'],['changed','Abweichende Aktualitätsbewertung'],['same','Unveränderte Aktualitätsbewertung']]);
   const validFresh=x=>x.freshness_shadow&&Number.isFinite(x.freshness_shadow.shadow_score)&&Number.isFinite(x.freshness_shadow.delta)&&x.freshness_shadow.baseline_score===x.score;
   const marketOf=x=>/^(XETRA|SIX|EURONEXT|CPH|LSE):/i.test(x.company_id)?'eu':/^ISIN:/i.test(x.company_id)?'isin':'other';
-  const count=el('p',undefined,'muted opportunity-count');count.setAttribute('role','status');
-  const list=el('div');target.append(controls,count,list);
+  const count=el('p',undefined,'research-count');count.setAttribute('role','status');
+  const list=el('div',undefined,'research-list');target.append(controls,count,list);
   function render(){
    list.replaceChildren();
    const selected=rows.filter(x=>(freshness.value==='all'||(validFresh(x)&&(freshness.value==='changed'?x.freshness_shadow.delta!==0:x.freshness_shadow.delta===0)))&&(scope.value==='all'||watched(x))&&(priority.value==='all'||priority.value===x.priority)&&(market.value==='all'||market.value===marketOf(x))&&(signal.value==='all'||(signal.value==='risk'?x.risk_deduction>0:x.positive_reasons.some(r=>r?.evidence?.category===signal.value))));
    count.textContent=selected.length+' von '+rows.length+' Recherchekandidaten';
-   if(!selected.length)list.append(el('p','Keine passenden Recherchekandidaten. Fehlende Treffer bedeuten nicht, dass keine Chancen bestehen.','muted'));
+   if(!selected.length)list.append(el('p','Keine passenden Recherchekandidaten. Fehlende Treffer bedeuten nicht, dass keine Chancen bestehen.','research-empty'));
    for(const x of selected){
-    const a=el('article',undefined,'opportunity-card'+(x.risk_deduction>0?' has-risk':''));
+    const a=el('article',undefined,'opportunity-card'+(x.risk_deduction>0?' has-risk':''));a.dataset.priority=x.priority;
     const header=el('div',undefined,'opportunity-header');
-    header.append(el('strong',x.company+' ('+x.company_id+')'),el('span',labels[x.priority][0],'signal '+labels[x.priority][1]));
-    a.append(header,el('b',x.score+' / 100 Punkte','opportunity-score'));
-    if(x.sec_shadow){const d=el('details');d.append(el('summary','SEC-Testbewertung: '+x.sec_shadow.score+' / 100 ('+(x.sec_shadow.delta>=0?'+':'')+x.sec_shadow.delta+')'));d.append(el('p','Experimentell – bisherige Bewertung und Rangfolge bleiben unverändert.'));for(const e of x.sec_shadow.reasons||[]){d.append(el('p',e.label+' · +'+e.points+' Punkte'),el('small',e.excerpt||''));try{const u=new URL(e.url);if(u.protocol==='https:'&&u.hostname==='www.sec.gov')d.append(link('SEC-Meldung',u.href))}catch{}}a.append(d);}
-    if(validFresh(x)){const s=x.freshness_shadow,d=el('details');d.append(el('summary','Aktualitäts-Testbewertung: '+s.shadow_score+' / 100 ('+(s.delta>=0?'+':'')+s.delta+' Punkte)'));d.append(el('p','Reguläre Bewertung: '+x.score+' / 100 · Experimentell, unabhängig von der SEC-Testbewertung. Rangfolge und Risikoabzug bleiben unverändert.'));const m=el('progress');m.max=100;m.value=s.shadow_score;m.setAttribute('aria-label','Aktualitäts-Testbewertung');d.append(m);if(!s.excluded?.length)d.append(el('p','Keine positiven Signale ausgeklammert.','muted'));for(const e of s.excluded||[]){d.append(el('p',(categories[e.category]||'Hinweis')+' · '+({feed_date_changed:'Feed-Datum geändert',observed_at_least_four_days:'Seit mindestens vier Tagen erfasst'}[e.reason]||'Prüfbedarf'),'watch'));try{const u=new URL(e.url);if(u.protocol==='https:'&&!u.username&&!u.password)d.append(link('Originalquelle',u.href))}catch{}}d.append(el('small','Erfassungsalter ist kein bestätigtes Artikelalter. Ausgeklammerte Hinweise können durch andere Belege ersetzt werden.'));a.append(d)}else a.append(el('small','Aktualitäts-Testbewertung nicht verfügbar.','muted'));
+    const company=el('div');company.append(el('strong',x.company,'research-card-title'),el('small',x.company_id,'research-meta'));header.append(company,el('span',labels[x.priority][0],'signal '+labels[x.priority][1]));
+    const score=el('div',undefined,'opportunity-score-line');score.append(el('b',x.score+' / 100','opportunity-score'),el('span','Recherchepunkte','opportunity-score-label'));a.append(header,score);
     const meter=el('progress');meter.max=100;meter.value=x.score;meter.setAttribute('aria-label','Recherchepriorität');a.append(meter);
     const totals=el('div',undefined,'opportunity-totals');
     for(const [label,value,cls] of [['Chancenpunkte',x.positive_points,'positive'],['Risikoabzug',x.risk_deduction,'negative']]){
@@ -553,7 +615,10 @@ async function loadOpportunity(target,personal=false){
      if(typeof activity.cluster_within_7_days==='boolean')details.append(el('p',activity.cluster_within_7_days?'Mehrere Käufer innerhalb von 7 Tagen erfasst.':'Keine zeitnahe Käufergruppe erfasst.','muted'));
      details.append(el('small','Erfasste SEC-Stichprobe; keine vollständige Marktübersicht.'));
     }
-    a.append(details);list.append(a);
+    a.append(details);const tests=el('details');tests.append(el('summary','Experimentelle Testbewertungen'));
+    if(x.sec_shadow){const d=el('details');d.append(el('summary','SEC-Testbewertung: '+x.sec_shadow.score+' / 100 ('+(x.sec_shadow.delta>=0?'+':'')+x.sec_shadow.delta+')'));d.append(el('p','Experimentell – bisherige Bewertung und Rangfolge bleiben unverändert.'));for(const e of x.sec_shadow.reasons||[]){d.append(el('p',e.label+' · +'+e.points+' Punkte'),el('small',e.excerpt||''));try{const u=new URL(e.url);if(u.protocol==='https:'&&u.hostname==='www.sec.gov')d.append(link('SEC-Meldung',u.href))}catch{}}tests.append(d);}
+    if(validFresh(x)){const s=x.freshness_shadow,d=el('details');d.append(el('summary','Aktualitäts-Testbewertung: '+s.shadow_score+' / 100 ('+(s.delta>=0?'+':'')+s.delta+' Punkte)'));d.append(el('p','Reguläre Bewertung: '+x.score+' / 100 · Experimentell, unabhängig von der SEC-Testbewertung. Rangfolge und Risikoabzug bleiben unverändert.'));const m=el('progress');m.max=100;m.value=s.shadow_score;m.setAttribute('aria-label','Aktualitäts-Testbewertung');d.append(m);if(!s.excluded?.length)d.append(el('p','Keine positiven Signale ausgeklammert.','muted'));for(const e of s.excluded||[]){d.append(el('p',(categories[e.category]||'Hinweis')+' · '+({feed_date_changed:'Feed-Datum geändert',observed_at_least_four_days:'Seit mindestens vier Tagen erfasst'}[e.reason]||'Prüfbedarf'),'watch'));try{const u=new URL(e.url);if(u.protocol==='https:'&&!u.username&&!u.password)d.append(link('Originalquelle',u.href))}catch{}}d.append(el('small','Erfassungsalter ist kein bestätigtes Artikelalter. Ausgeklammerte Hinweise können durch andere Belege ersetzt werden.'));tests.append(d)}else tests.append(el('small','Aktualitäts-Testbewertung nicht verfügbar.','muted'));
+    a.append(tests);list.append(a);
    }
   }
   scope.onchange=priority.onchange=market.onchange=signal.onchange=freshness.onchange=render;render();
