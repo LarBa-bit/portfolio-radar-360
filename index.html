@@ -181,6 +181,28 @@ body.radar-research{min-height:100vh;max-width:1080px;padding:32px 32px 48px;bac
 .research-results .research-empty{padding:16px;border:1px solid #35485e;border-radius:12px;background:#141f2e;color:#c5d5e6}
 @media(max-width:600px){#panel .research-results article{padding:14px 13px}.research-results .feedfilters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:365px){.research-results .feedfilters{grid-template-columns:1fr}}
+
+/* Filter controls must not grow vertically inside their label's flex column. */
+.research-results .research-filter select{flex:0 0 auto;height:44px;min-height:44px;max-height:44px;align-self:stretch}
+.research-results .opportunity-filters select{flex:0 0 auto}
+/* Insider transactions: reported direction, value and date, plus optional cluster research. */
+.insider-results .insider-summary-grid .metric:nth-child(1) b{color:#55d9a1}
+.insider-results .insider-summary-grid .metric:nth-child(2) b{color:#ff8585}
+.insider-results .insider-summary-grid .metric:nth-child(3) b{color:#ffbd75}
+.insider-results .insider-group{border:1px solid #2d4054;background:#121e2c;border-radius:12px;padding:12px 14px;margin:0}
+.insider-results .insider-group>summary{color:#c2d7ea;font-size:.88rem;font-weight:600;line-height:1.55}
+.insider-results .insider-group h3{font-size:1rem;margin:14px 0 8px}
+.insider-results .insider-group p{font-size:.84rem;color:#b9c9d9;margin:8px 0}
+.insider-results .insider-group article{margin-top:8px!important}
+#panel .insider-results .insider-card[data-kind="P"]{--research-accent:#55d9a1}
+#panel .insider-results .insider-card[data-kind="S"]{--research-accent:#ff8585}
+.insider-results .insider-amount{font-size:clamp(1.25rem,3.2vw,1.65rem);font-weight:700;color:#edf4fc;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.insider-results .insider-amount-row{display:flex;align-items:baseline;gap:8px 14px;flex-wrap:wrap}
+.insider-results .insider-person{font-size:.9rem;color:#c5d5e6;overflow-wrap:anywhere}
+.insider-results .insider-transaction-data{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.insider-results .insider-transaction-data>div{border:1px solid #33475b;background:#121e2c;border-radius:9px;padding:9px 11px;min-width:0}
+.insider-results .insider-transaction-data small{display:block;color:#aabbd0;font-size:.77rem}
+.insider-results .insider-transaction-data b{display:block;font-size:.96rem;color:#e5edf8;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -310,15 +332,16 @@ async function loadInsider(target,metric,priorityTarget,personal=false){
   const money=new Intl.NumberFormat('de-DE',{style:'currency',currency:'USD'});
   const errors=Array.isArray(data.errors)?data.errors:[];
   if(metric)metric.textContent=errors.length?'—':String(rows.length);
-  target.replaceChildren();
+  target.replaceChildren();target.classList.add('research-results','insider-results');
+  const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e};
   const info=document.createElement('p');
-  info.textContent='SEC Form 4 · Verarbeitung: '+new Date(data.updated).toLocaleString('de-DE')+' · '+rows.length+' unterschiedliche Datensätze'+(errors.length?' · Teilabruf oder Abruf fehlgeschlagen':'');
-  target.append(info);if(errors.length){const warning=document.createElement('p');warning.className='watch';warning.textContent='Abruf eingeschränkt: Angezeigte Datensätze können aus früheren Abrufen stammen. Verarbeitungszeit ist kein Nachweis eines frischen SEC-Abrufs.';target.append(warning)}
+  info.className='research-data';info.textContent='SEC Form 4 · Verarbeitung: '+new Date(data.updated).toLocaleString('de-DE')+' · '+rows.length+' unterschiedliche Datensätze'+(errors.length?' · Teilabruf oder Abruf fehlgeschlagen':'');
+  target.append(info);if(errors.length){const warning=document.createElement('p');warning.className='research-warning';warning.textContent='Abruf eingeschränkt: Angezeigte Datensätze können aus früheren Abrufen stammen. Verarbeitungszeit ist kein Nachweis eines frischen SEC-Abrufs.';target.append(warning)}
   const note=document.createElement('p');note.className='muted';
   note.textContent='Gesammelte SEC-Stichproben der letzten 30 Kalendertage; Aufbau ab Aktivierung, nicht vollständig. P/S bezeichnet gemeldete Käufe/Verkäufe. Identische Datensätze werden zusammengefasst. Werte = Aktienanzahl × gemeldeter Stückpreis; Großgeschäft ab 100.000 USD. Beträge sind keine Anlageempfehlung.';
-  target.append(note);
-  if(personal){const p=document.createElement('p');p.className='muted';p.textContent='Lokaler Watchlist-Abgleich: ISIN hat Vorrang, Namen und Ticker sind ungeprüfte Hinweise. Fehlende Treffer bedeuten nicht, dass keine Insidergeschäfte stattgefunden haben.';target.append(p)}
-  const metrics=document.createElement('div');metrics.className='metrics';
+  const explain=el('details',undefined,'research-explanation');explain.append(el('summary','SEC-Stichproben · keine vollständige Marktübersicht'),note);target.append(explain);
+  if(personal){const p=document.createElement('p');p.className='muted';p.textContent='Lokaler Watchlist-Abgleich: ISIN hat Vorrang, Namen und Ticker sind ungeprüfte Hinweise. Fehlende Treffer bedeuten nicht, dass keine Insidergeschäfte stattgefunden haben.';explain.append(p)}
+  const metrics=document.createElement('div');metrics.className='metrics insider-summary-grid';
   for(const [label,count] of [['Käufe',rows.filter(x=>x.kind==='P').length],['Verkäufe',rows.filter(x=>x.kind==='S').length],['Großgeschäfte',rows.filter(large).length]]){
    const m=document.createElement('div'),b=document.createElement('b'),t=document.createElement('span');
    m.className='metric';b.textContent=count;t.textContent=label;m.append(b,t);metrics.append(m);
@@ -329,7 +352,7 @@ async function loadInsider(target,metric,priorityTarget,personal=false){
    const o=document.createElement('option');o.value=v;o.textContent=t;filter.append(o);
   }
   const sort=document.createElement('select');sort.setAttribute('aria-label','Insider-Sortierung');
-  for(const [v,t] of [['date','Neueste zuerst'],['value','Größter Transaktionswert']]){
+  for(const [v,t] of [['date','Neueste Transaktionsdaten zuerst'],['value','Größter Transaktionswert']]){
    const o=document.createElement('option');o.value=v;o.textContent=t;sort.append(o);
   }
   filter.setAttribute('aria-label','Insider-Filter');
@@ -337,9 +360,11 @@ async function loadInsider(target,metric,priorityTarget,personal=false){
   for(const [v,t] of [['30','30 Tage'],['7','7 Tage'],['1','Heute (UTC)']]){
    const o=document.createElement('option');o.value=v;o.textContent=t;period.append(o);
   }
-  controls.append(filter,sort,period);
-  const clusters=document.createElement('div');
-  const list=document.createElement('div');target.append(controls,clusters,list);
+  for(const [label,control] of [['Handelsrichtung / Bereich',filter],['Sortierung',sort],['Transaktionszeitraum',period]]){const field=el('label',label,'research-filter');field.append(control);controls.append(field)}
+  const priorityGroup=el('details',undefined,'insider-group'),prioritySummary=el('summary','Insider-Recherchepriorität · 7 Tage'),priority=el('div');priorityGroup.append(prioritySummary,priority);
+  const clusterGroup=el('details',undefined,'insider-group'),clusterSummary=el('summary','Insider-Cluster · 7 Tage'),clusters=el('div');clusterGroup.append(clusterSummary,clusters);
+  const count=el('p',undefined,'research-count');count.setAttribute('aria-live','polite');
+  const list=el('div',undefined,'research-list');target.append(controls,priorityGroup,clusterGroup,count,list);
   function renderPriority(selected, destination){
    destination.replaceChildren();
    const h=document.createElement('h3');h.textContent='Insider-Recherchepriorität · 7 Tage';destination.append(h);
@@ -370,9 +395,9 @@ async function loadInsider(target,metric,priorityTarget,personal=false){
     meta.textContent=(g.kind==='P'?'Käufe':'Verkäufe')+' · '+g.owners.size+' einzeln gemeldete Insider · '+g.items.length+' Großgeschäfte · '+money.format(g.total)+(g.watched?' · Watchlist':'');
     a.append(tag,n,meta);destination.append(a);
    }
+   return signals.length;
   }
   if(priorityTarget)renderPriority(rows,priorityTarget);
-  const priority=document.createElement('div');target.insertBefore(priority,clusters);
   function renderClusters(selected){
    clusters.replaceChildren();
    const h=document.createElement('h3');h.textContent='Insider-Cluster · letzte 7 Kalendertage';clusters.append(h);
@@ -396,6 +421,7 @@ async function loadInsider(target,metric,priorityTarget,personal=false){
     meta.textContent=g.owners.size+' unterschiedliche Insider · '+g.items.length+' Transaktionen · '+(known.length?money.format(known.reduce((a,b)=>a+b,0)):'Wert unbekannt')+(known.length<g.items.length?' · Teilwert':'');
     a.append(tag,n,meta);clusters.append(a);
    }
+   return found.length;
   }
   function render(){
    list.replaceChildren();
@@ -405,20 +431,30 @@ async function loadInsider(target,metric,priorityTarget,personal=false){
    for(let i=selected.length-1;i>=0;i--)if(String(selected[i].date||'')<minDate)selected.splice(i,1);
    const counts=[selected.filter(x=>x.kind==='P').length,selected.filter(x=>x.kind==='S').length,selected.filter(large).length];
    counts.forEach((count,i)=>metrics.children[i].firstChild.textContent=errors.length&&!selected.length?'—':String(count));
-   renderPriority(selected,priority);
-   renderClusters(selected);
+   const priorities=renderPriority(selected,priority);prioritySummary.textContent='Insider-Recherchepriorität · 7 Tage ('+priorities+')';
+   const clusterCount=renderClusters(selected);clusterSummary.textContent='Insider-Cluster · 7 Tage ('+clusterCount+')';
+   count.textContent=selected.length+' gemeldete Transaktionsdatensätze im Filter';
    selected.sort((a,b)=>sort.value==='value'?((value(b)??-1)-(value(a)??-1)):String(b.date||'').localeCompare(String(a.date||'')));
-   if(!selected.length)list.textContent='Keine passenden Datensätze in dieser Stichprobe.';
+
+   if(!selected.length)list.append(el('p','Keine passenden Datensätze in dieser Stichprobe. Das bedeutet nicht, dass keine Insidergeschäfte stattgefunden haben.','research-empty'));
+   const num=new Intl.NumberFormat('de-DE',{maximumFractionDigits:8});
    for(const x of selected){
-    const a=document.createElement('article'),tag=document.createElement('span'),n=document.createElement('strong'),meta=document.createElement('small');
-    tag.className='signal '+(x.kind==='P'?'positive':'negative');tag.textContent=x.kind==='P'?'Kauf':'Verkauf';
-    n.textContent=String(x.company||'')+' ('+String(x.ticker||'')+')';
-    meta.textContent=[x.owner,x.role,x.date,x.shares+' Aktien',x.price+' USD'].join(' · ');
-    a.append(tag,n,meta);
-    const wm=evidence(x);if(wm.exact.length||wm.named.length){const hint=document.createElement('small');hint.className='muted';hint.textContent=[wm.exact.length?'ISIN-Treffer: '+wm.exact.join(', '):'',wm.named.length?'Ungeprüfter Namens- oder Tickertreffer: '+wm.named.join(', '):''].filter(Boolean).join(' · ');a.append(hint)}
-    const amount=document.createElement('span');amount.textContent=value(x)===null?'Wert unbekannt':money.format(value(x));amount.className='signal '+(large(x)?'watch':'neutral');a.append(amount);
-    if(large(x)){const flag=document.createElement('span');flag.className='signal watch';flag.textContent=x.kind==='P'?'Großkauf':'Großverkauf';a.append(flag)}
-    try{const u=new URL(x.url);if(u.protocol==='https:'&&u.hostname==='www.sec.gov')a.append(link('SEC-Original',u.href))}catch{}
+    const a=el('article',undefined,'insider-card');a.dataset.kind=x.kind;
+    const top=el('div',undefined,'research-card-top'),tags=el('div',undefined,'research-tags');
+    tags.append(el('span',x.kind==='P'?'Kauf':'Verkauf','signal '+(x.kind==='P'?'positive':'negative')));
+    if(large(x))tags.append(el('span',x.kind==='P'?'Großkauf':'Großverkauf','signal watch'));
+    top.append(tags,el('small','Transaktionsdatum: '+(x.date||'unbekannt'),'research-meta'));
+    const n=el('strong',String(x.company||'Unternehmen unbekannt')+(x.ticker?' ('+x.ticker+')':''),'research-card-title');
+    const person=el('span',[x.owner||'Insider unbekannt',x.role].filter(Boolean).join(' · '),'insider-person');
+    const amount=el('div',undefined,'insider-amount-row');amount.append(el('b',value(x)===null?'Wert unbekannt':money.format(value(x)),'insider-amount'),el('span','Gemeldeter Transaktionswert','research-meta'));
+    const fields=el('div',undefined,'insider-transaction-data');
+    for(const [label,raw,suffix] of [['Aktienanzahl',x.shares,''],['Stückpreis',x.price,' USD']]){
+     const valid=String(raw??'').trim()&&Number.isFinite(Number(raw))&&Number(raw)>=0;
+     const cell=el('div');cell.append(el('small',label),el('b',valid?num.format(Number(raw))+suffix:'—'));fields.append(cell);
+    }
+    a.append(top,n,person,amount,fields);
+    const wm=evidence(x);if(wm.exact.length||wm.named.length)a.append(el('small',[wm.exact.length?'ISIN-Treffer: '+wm.exact.join(', '):'',wm.named.length?'Ungeprüfter Namens- oder Tickertreffer: '+wm.named.join(', '):''].filter(Boolean).join(' · '),'research-meta'));
+    try{const u=new URL(x.url);if(u.protocol==='https:'&&u.hostname==='www.sec.gov'){const source=link('SEC-Original ↗',u.href);source.className='research-source';a.append(source)}}catch{}
     list.append(a);
    }
   }
