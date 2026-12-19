@@ -21,13 +21,22 @@ class Index(HTMLParser):
         self.cell_shapes={}
         self.table_attributes={}
         self.headers=[]
+        self.current_row=None
+        self.data_rows=[]
+        self.header_rows=[]
+        self.row_tags={}
+        self.detail_path_mentions=0
     def handle_starttag(self,tag,attrs):
         if tag=="tr":
             self.rows+=1
+            if self.table_depth:
+                self.current_row=[]
         if tag=="table":
             self.tables+=1
             self.table_depth+=1
         if self.table_depth:
+            if self.current_row is not None:
+                self.row_tags[tag]=self.row_tags.get(tag,0)+1
             for key,value in attrs:
                 if key.startswith("data-") or key in ("onclick","role"):
                     label=tag+":"+key
@@ -53,19 +62,44 @@ class Index(HTMLParser):
         if tag in ("td","th") and self.cell is not None:
             kind,parts=self.cell
             value=" ".join(" ".join(parts).split())
+            if self.current_row is not None:
+                self.current_row.append((kind,value))
             if kind=="th":
                 allowed=set("date datum name person position art type transaction transaktion preis price volumen volume stückzahl anzahl isin instrument financial finanzinstrument meldung details publication veröffentlichung geschäft währung currency ort place".split())
                 self.headers.append(" ".join(w if w in allowed else "[word]" for w in re.findall(r"\w+",value.casefold())))
             shape=re.sub(r"[A-Za-zÄÖÜäöüß]+","W",re.sub(r"\d+","D",value))[:80]
             self.cell_shapes[shape]=self.cell_shapes.get(shape,0)+1
             self.cell=None
+        if tag=="tr" and self.current_row is not None:
+            target=self.header_rows if any(k=="th" for k,v in self.current_row) else self.data_rows
+            target.append([v for k,v in self.current_row])
+            self.current_row=None
         if tag=="table":
             self.table_depth=max(0,self.table_depth-1)
+
+def row_summary(rows):
+    from datetime import datetime
+    widths={}
+    columns={}
+    for row in rows:
+        widths[str(len(row))]=widths.get(str(len(row)),0)+1
+        for i,value in enumerate(row):
+            bucket=columns.setdefault(str(i+1),{"empty":0,"valid_date":0,"other":0})
+            if not value:
+                bucket["empty"]+=1
+                continue
+            try:
+                datetime.strptime(value,"%d.%m.%Y")
+            except ValueError:
+                bucket["other"]+=1
+            else:
+                bucket["valid_date"]+=1
+    return {"data_rows":len(rows),"widths":widths,"columns":columns,"unique_rows":len({tuple(r) for r in rows})}
 
 def inspect(html):
     p=Index()
     p.feed(html)
-    return {"tables":p.tables,"rows":p.rows,"table_cells":p.table_cells,"headers":p.headers[:30],"cell_shapes":dict(sorted(p.cell_shapes.items(),key=lambda x:-x[1])[:30]),"table_attributes":p.table_attributes,"table_link_shapes":dict(list(p.table_link_shapes.items())[:30]),"detail_links":len(p.links),"unique_detail_links":len(set(p.links)),"unique_detail_ids":len({x.rsplit("/",1)[1] for x in p.links}),"assessment":"index_structure_only"}
+    return {"tables":p.tables,"rows":p.rows,"row_summary":row_summary(p.data_rows),"row_tags":p.row_tags,"embedded_ir_path_mentions":len(re.findall(r"/(?:de|en)/ir-data/",html,re.I)),"table_cells":p.table_cells,"headers":p.headers[:30],"cell_shapes":dict(sorted(p.cell_shapes.items(),key=lambda x:-x[1])[:30]),"table_attributes":p.table_attributes,"table_link_shapes":dict(list(p.table_link_shapes.items())[:30]),"detail_links":len(p.links),"unique_detail_links":len(set(p.links)),"unique_detail_ids":len({x.rsplit("/",1)[1] for x in p.links}),"assessment":"index_structure_only"}
 
 def main():
     with urlopen(Request(URL,headers={"User-Agent":"PortfolioRadar public-source feasibility probe","Accept":"text/html"}),timeout=30) as response:
