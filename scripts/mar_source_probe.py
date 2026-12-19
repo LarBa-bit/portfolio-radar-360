@@ -491,7 +491,15 @@ def main():
             result=inspect(html)
             print("MAR structure: "+json.dumps(structure(html)))
             print("MAR blocks: "+json.dumps(extract_blocks(html)))
-            print("MAR split: "+json.dumps(split_diagnostics(html,replay=True)))
+            report=split_diagnostics(html,replay=True)
+            print("MAR split: "+json.dumps(report))
+            from insider_panel import panel
+            from datetime import datetime, timezone
+            from pathlib import Path
+            analysis=report.get("storage_replay",{}).get("review")
+            payload=panel("DE0006231004",datetime.now(timezone.utc).date().isoformat(),analysis)
+            Path("insider-panel-mar.json").write_text(json.dumps(payload,indent=2),encoding="utf-8")
+            print("Insider panel MAR: "+json.dumps(payload))
             result["http_status"]=response.status
             result["bytes"]=len(raw)
     except Exception as exc:
