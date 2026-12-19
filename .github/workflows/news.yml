@@ -77,11 +77,25 @@ jobs:
         run: python3 scripts/test_company_identity.py
       - name: Test Wikidata ISIN pilot
         run: python3 scripts/wikidata_isin_pilot.py --self-test
-      - name: Probe Wikidata ISIN coverage (manual runs only)
-        if: github.event_name == 'workflow_dispatch'
+      - name: Test Wikidata candidate catalog
+        run: python3 scripts/wikidata_isin_catalog.py --self-test
+      - name: Restore Wikidata candidate catalog
+        uses: actions/cache/restore@v5
+        with:
+          path: history/wikidata_isin_catalog.json
+          key: wikidata-isin-catalog-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            wikidata-isin-catalog-v1-
+      - name: Build Wikidata ISIN candidate catalog
         run: |
-          python3 scripts/wikidata_isin_pilot.py | tee wikidata_pilot_summary.txt
-          cat wikidata_pilot_summary.txt >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/wikidata_isin_catalog.py | tee wikidata_catalog_summary.txt
+          cat wikidata_catalog_summary.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Save Wikidata candidate catalog
+        if: ${{ hashFiles('history/wikidata_isin_catalog.json') != '' }}
+        uses: actions/cache/save@v5
+        with:
+          path: history/wikidata_isin_catalog.json
+          key: wikidata-isin-catalog-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Test Xetra directory
         run: python3 scripts/test_xetra_directory.py
       - name: Test company directory
@@ -288,7 +302,7 @@ jobs:
         run: python3 scripts/test_insider_public.py
       - name: Prepare public insider dashboard placeholder
         run: python3 scripts/insider_public.py
-      - run: mkdir -p site && cp insider-dashboard.json index.html news.json insider.json risk.json risk_identity_shadow.json opportunity.json filings.json eu_filings.json short_public.json site/
+      - run: mkdir -p site && cp insider-dashboard.json index.html news.json insider.json risk.json risk_identity_shadow.json opportunity.json filings.json eu_filings.json short_public.json isin_candidates.json site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
