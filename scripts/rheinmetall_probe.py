@@ -30,8 +30,12 @@ class Index(HTMLParser):
         self.row_classes={}
         self.pagination_markers={}
         self.icon_classes={}
+        self.inline_script=None
+        self.inline_scripts=[]
     def handle_starttag(self,tag,attrs):
         attributes=dict(attrs)
+        if tag=="script" and not attributes.get("src"):
+            self.inline_script=[]
         if tag=="script" and attributes.get("src"):
             u=urlsplit(urljoin(URL,attributes["src"]))
             if u.scheme=="https" and u.hostname=="www.rheinmetall.com":
@@ -72,10 +76,15 @@ class Index(HTMLParser):
                 self.links.append(u.path.rstrip("/"))
 
     def handle_data(self,data):
+        if self.inline_script is not None:
+            self.inline_script.append(data)
         if self.cell is not None:
             self.cell[1].append(data)
 
     def handle_endtag(self,tag):
+        if tag=="script" and self.inline_script is not None:
+            self.inline_scripts.append("".join(self.inline_script))
+            self.inline_script=None
         if tag in ("td","th") and self.cell is not None:
             kind,parts=self.cell
             value=" ".join(" ".join(parts).split())
@@ -113,10 +122,18 @@ def row_summary(rows):
                 bucket["valid_date"]+=1
     return {"data_rows":len(rows),"widths":widths,"columns":columns,"unique_rows":len({tuple(r) for r in rows})}
 
+def embedded_summary(scripts):
+    payloads=[s for s in scripts if re.search(r"\b(?:window\.)?__NUXT__\s*=",s)]
+    terms=("isin","transactionDate","publicationDate","transactionType","price","volume","currency","quantity","managersTransactions","directorsDealings","financialInstrument","person","position","totalPages","totalCount")
+    counts={}
+    for term in terms:
+        counts[term]=sum(len(re.findall(r"(?<![\w$])"+re.escape(term)+r"(?![\w$])",s,re.I)) for s in payloads)
+    return {"inline_scripts":len(scripts),"nuxt_payloads":len(payloads),"payload_chars":sum(map(len,payloads)),"field_token_mentions":counts,"assessment":"lexical_only_not_parsed"}
+
 def inspect(html):
     p=Index()
     p.feed(html)
-    return {"tables":p.tables,"rows":p.rows,"row_summary":row_summary(p.data_rows),"row_tags":p.row_tags,"row_classes":p.row_classes,"icon_classes":p.icon_classes,"pagination_markers":p.pagination_markers,"same_host_script_paths":sorted(p.scripts)[:30],"embedded_ir_path_mentions":len(re.findall(r"/(?:de|en)/ir-data/",html,re.I)),"table_cells":p.table_cells,"headers":p.headers[:30],"cell_shapes":dict(sorted(p.cell_shapes.items(),key=lambda x:-x[1])[:30]),"table_attributes":p.table_attributes,"table_link_shapes":dict(list(p.table_link_shapes.items())[:30]),"detail_links":len(p.links),"unique_detail_links":len(set(p.links)),"unique_detail_ids":len({x.rsplit("/",1)[1] for x in p.links}),"assessment":"index_structure_only"}
+    return {"tables":p.tables,"rows":p.rows,"row_summary":row_summary(p.data_rows),"row_tags":p.row_tags,"embedded_state":embedded_summary(p.inline_scripts),"row_classes":p.row_classes,"icon_classes":p.icon_classes,"pagination_markers":p.pagination_markers,"same_host_script_paths":sorted(p.scripts)[:30],"embedded_ir_path_mentions":len(re.findall(r"/(?:de|en)/ir-data/",html,re.I)),"table_cells":p.table_cells,"headers":p.headers[:30],"cell_shapes":dict(sorted(p.cell_shapes.items(),key=lambda x:-x[1])[:30]),"table_attributes":p.table_attributes,"table_link_shapes":dict(list(p.table_link_shapes.items())[:30]),"detail_links":len(p.links),"unique_detail_links":len(set(p.links)),"unique_detail_ids":len({x.rsplit("/",1)[1] for x in p.links}),"assessment":"index_structure_only"}
 
 def main():
     with urlopen(Request(URL,headers={"User-Agent":"PortfolioRadar public-source feasibility probe","Accept":"text/html"}),timeout=30) as response:
