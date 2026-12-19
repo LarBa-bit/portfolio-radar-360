@@ -24,6 +24,9 @@ class TestIndex(unittest.TestCase):
         self.assertEqual(r["field_token_mentions"]["price"],1)
         self.assertEqual(r["field_token_mentions"]["isin"],1)
         self.assertEqual(r["assessment"],"lexical_only_not_parsed")
+    def test_property_names(self):
+        r=inspect('<script>window.__NUXT__={transactionType:"purchase",id:123,"publicationDate":"example",unrelated:"secret"}</script>')["embedded_state"]
+        self.assertEqual(r["candidate_property_names"],{"transactionType":1,"id":1,"publicationDate":1})
     def test_empty(self):
         self.assertEqual(inspect("<p>empty</p>")["unique_detail_links"],0)
 
