@@ -18,6 +18,12 @@ class TestIndex(unittest.TestCase):
         self.assertEqual(r["row_classes"],{"clickable":1})
         self.assertEqual(r["icon_classes"],{"arrow":1})
         self.assertEqual(r["pagination_markers"],{"pagination":1})
+    def test_embedded_state(self):
+        r=inspect('<script>window.__NUXT__={price:123,isin:"example",transactionDate:"example"}</script><script>price=456</script>')["embedded_state"]
+        self.assertEqual(r["nuxt_payloads"],1)
+        self.assertEqual(r["field_token_mentions"]["price"],1)
+        self.assertEqual(r["field_token_mentions"]["isin"],1)
+        self.assertEqual(r["assessment"],"lexical_only_not_parsed")
     def test_empty(self):
         self.assertEqual(inspect("<p>empty</p>")["unique_detail_links"],0)
 
