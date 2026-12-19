@@ -127,5 +127,7 @@ jobs:
         run: python3 scripts/test_mar_source_probe.py
       - name: Test MAR candidate storage
         run: python3 scripts/test_mar_store.py
+      - name: Test MAR candidate review
+        run: python3 scripts/test_mar_review.py
       - name: Probe public Infineon source
         run: python3 scripts/mar_source_probe.py
