@@ -92,6 +92,45 @@ body.radar-research{min-height:100vh;max-width:1080px;padding:32px 32px 48px;bac
 .radar-market .market-overview-link span:last-child{flex:none}
 .radar-market .market-rumor-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
 .radar-market .market-rumor-links article{margin:0}
+
+/* Compact news feed: headline, source and date reliability visible at a glance. */
+.news-view{display:flex;flex-direction:column;gap:14px;min-width:0}
+.news-view .news-data-status{margin:0;padding:14px 16px;border:1px solid #2d4054;border-radius:14px;background:#141f2e;color:#b9c9d9;font-size:.88rem;line-height:1.55;overflow-wrap:anywhere}
+.news-view .news-data-status.has-errors{border-color:#765335;background:#302720;color:#ffd2a5}
+.news-view .feedfilters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;margin:0}
+.news-view .news-filter-field{display:flex;flex-direction:column;gap:5px;min-width:0;color:#b8c8da;font-size:.8rem;font-weight:600}
+.news-view .news-filter-field select{width:100%;min-width:0;min-height:44px;background:#172536;border-color:#354b62;border-radius:10px;color:#edf4fc;font-size:.88rem;font-weight:400}
+.news-view .news-result-count{margin:0;font-size:.9rem;color:#c5d5e6}
+.news-view .news-explanation{border:1px solid #2d4054;background:#121e2c;border-radius:12px;padding:12px 14px;margin:0;font-size:.85rem;color:#bdcddd}
+.news-view .news-explanation summary{color:#c2d7ea;font-weight:600}
+.news-view .news-explanation p{margin:8px 0 0}
+.news-view .news-list{display:grid;gap:10px}
+#panel .news-view article.news-card{margin:0;padding:17px 18px;gap:10px;border:1px solid #2d4054;border-left:3px solid var(--news-accent,#70869d);border-radius:14px;background:#152333}
+.news-view .news-card[data-signal="positive"]{--news-accent:#55d9a1}
+.news-view .news-card[data-signal="negative"]{--news-accent:#ff8585}
+.news-view .news-card[data-signal="watch"]{--news-accent:#ffbd75}
+.news-view .news-card[data-signal="insider"]{--news-accent:#c6a5ff}
+.news-view .news-card[data-signal="neutral"]{--news-accent:#a7b6c8}
+.news-view .news-card-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px;width:100%}
+.news-view .news-card .signal{font-size:.77rem;font-weight:650;border-radius:7px;padding:4px 8px;line-height:1.35}
+.news-view .news-card .news-age{font-size:.8rem;font-weight:600;line-height:1.4}
+.news-view .news-card strong.news-headline{font-size:clamp(1rem,2.4vw,1.15rem);line-height:1.45;font-weight:650}
+.news-view .news-headline a{color:#eff5fc;text-decoration:none}
+.news-view .news-headline a:hover,.news-view .news-headline a:focus-visible{color:#9bcfff;text-decoration:underline}
+.news-view .news-source-line{color:#b7c8da;font-size:.82rem;line-height:1.5;overflow-wrap:anywhere}
+.news-view .news-warning-row{display:flex;flex-wrap:wrap;gap:6px 12px;width:100%}
+.news-view .news-date-warning{font-size:.78rem}
+.news-view .news-change-warning{color:#ffbd75;font-size:.78rem;font-weight:650;line-height:1.5}
+.news-view .news-match{color:#b5cce0;font-size:.8rem}
+.news-view .news-card-bottom{display:flex;align-items:flex-start;justify-content:space-between;gap:10px 16px;flex-wrap:wrap;width:100%;border-top:1px solid #2c4054;padding-top:10px}
+.news-view .news-source-link{font-size:.85rem;font-weight:600;line-height:1.7;white-space:nowrap}
+.news-view .news-card details{margin:0;flex:1;min-width:min(100%,160px);font-size:.82rem}
+.news-view .news-card details summary{color:#afc5da;line-height:1.7}
+.news-view .news-observed{padding:10px 0 0;border:0}
+.news-view .news-feed-change{margin-top:8px}
+.news-view .news-empty{padding:18px;border:1px solid #35485e;border-radius:12px;color:#c5d5e6;background:#141f2e}
+@media(max-width:600px){#panel .news-view article.news-card{padding:14px 13px}.news-view .feedfilters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:365px){.news-view .feedfilters{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -121,7 +160,75 @@ function signal(title){const t=normalize(title);const pos=/\b(grossauftrag|gross
  const named=stocks.filter(s=>typeof s==='string'&&matches(title,s)&&!(validWatchIsin(item.isin)&&watchIsin(s)&&watchIsin(s)!==String(item.isin).trim().toUpperCase()));
  return {exact,named:named.filter(s=>!exact.includes(s))};
 }
-async function loadNews(target,metric,personal=false,marketOnly=false){try{const response=await fetch('news.json',{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);const data=await response.json();const all=data.items.filter(x=>typeof x.title==='string'&&typeof x.url==='string'&&x.url.startsWith('https://'));const unique=[...new Map(all.map(x=>[x.url,x])).values()];const matched=unique.filter(x=>{const m=newsWatchMatch(x);return m.exact.length||m.named.length});if(metric)metric.textContent=String(matched.length);target.replaceChildren();const info=document.createElement('p');info.textContent='Datenstand: '+new Date(data.updated).toLocaleString('de-DE')+(marketOnly?'':' · '+matched.length+' Watchlist-Hinweise (davon '+matched.filter(x=>newsWatchMatch(x).exact.length).length+' ISIN-Treffer)')+' · '+unique.length+' allgemeine Meldungen im Datenbestand'+(data.errors.length?' · Teilabruf fehlgeschlagen':'');target.append(info);const select=document.createElement('select');select.setAttribute('aria-label','Nachrichtenfilter');for(const [v,t] of [['match','Meine Watchlist'],['all','Alle Marktnachrichten']]){const o=document.createElement('option');o.value=v;o.textContent=t;select.append(o)}const filters=document.createElement('div');filters.className='feedfilters';const sf=document.createElement('select');sf.setAttribute('aria-label','Nachrichten-Ampel');for(const [v,t] of [['all','Alle Bewertungen'],...Object.entries(signalLabels)]){const o=document.createElement('option');o.value=v;o.textContent=t;sf.append(o)}const af=document.createElement('select');af.setAttribute('aria-label','Erfassungsalter');for(const [v,t] of [['all','Jedes Erfassungsalter'],['recent','Kürzlich erfasst'],['known','Bereits bekannt'],['old','Länger bekannt'],['unknown','Erfassungsalter unbekannt']]){const o=document.createElement('option');o.value=v;o.textContent=t;af.append(o)}const df=document.createElement('select');df.setAttribute('aria-label','Feed-Datumsänderungen');for(const [v,t] of [['all','Alle Feed-Datumsangaben'],['changed','Feed-Datum geändert'],['newer','Zuletzt neueres Feed-Datum'],['older','Zuletzt älteres Feed-Datum'],['unchanged','Keine Änderung erkannt']]){const o=document.createElement('option');o.value=v;o.textContent=t;df.append(o)}if(!personal&&!marketOnly)filters.append(select);filters.append(sf,af,df);target.append(filters);const hits=document.createElement('p');hits.setAttribute('aria-live','polite');target.append(hits);function hasDateChange(x){return Number.isInteger(x.feed_date_changes)&&x.feed_date_changes>0}function dateMatches(x){return df.value==='all'||(df.value==='changed'&&hasDateChange(x))||(df.value==='unchanged'&&x.feed_date_changes===0)||(['newer','older'].includes(df.value)&&hasDateChange(x)&&x.feed_date_change_direction===df.value)}const parseObserved=v=>typeof v==='string'&&v.trim()&&Number.isFinite(Date.parse(v))?new Date(v):null;const reference=parseObserved(data.updated);function ageDays(item){const first=parseObserved(item.first_seen_at);return first&&reference&&reference>=first?Math.floor((reference-first)/86400000):null}function ageKind(days){return days===null?'unknown':days===0?'recent':days<=3?'known':'old'}const disclaimer=document.createElement('p');disclaimer.className='muted';disclaimer.textContent=(marketOnly?'':'Watchlist-Treffer aus Überschriften sind ungeprüft; die aktuellen RSS-Quellen liefern keine ISIN. ')+'Automatische Schlagwort-Hinweise nur aus Überschriften. Keine bestätigte Bewertung, kein Kauf- oder Verkaufssignal. Insider-Hinweise sind nicht verifiziert. Das Feed-Datum ist kein bestätigtes Veröffentlichungsdatum. Auch ältere Artikel können erneut im Feed erscheinen.';target.append(disclaimer);const list=document.createElement('div');target.append(list);function render(){list.replaceChildren();const rows=(marketOnly?unique:personal||select.value==='match'?matched:unique).filter(x=>(sf.value==='all'||signal(x.title)===sf.value)&&(af.value==='all'||ageKind(ageDays(x))===af.value));const visible=rows.filter(dateMatches);hits.textContent=visible.length+' Treffer · '+rows.filter(hasDateChange).length+' mit geändertem Feed-Datum vor Datumsfilter'+(visible.length>60?' · erste 60 angezeigt':'');if(!visible.length){list.textContent='Keine Meldungen für diesen Filter. Das bedeutet nicht, dass keine Nachrichten existieren.'}for(const item of visible.slice(0,60)){const a=document.createElement('article'),n=document.createElement('strong'),meta=document.createElement('small');n.append(link(item.title,item.url));const feedDate=new Date(item.date);meta.textContent=item.source+' · Feed-Datum: '+(Number.isFinite(feedDate.getTime())?feedDate.toLocaleString('de-DE'):'unbekannt');const warning=document.createElement('span');warning.className='news-date-warning';warning.textContent='⚠ Originaldatum ungeprüft';const tag=document.createElement('span');const kind=signal(item.title);tag.className='signal '+kind;tag.textContent=signalLabels[kind];const observed=document.createElement('div');observed.className='news-observed';const first=parseObserved(item.first_seen_at),last=parseObserved(item.last_seen_at);for(const [label,date] of [['Erstmals erfasst',first],['Zuletzt erfasst',last]]){const line=document.createElement('small');line.textContent=label+': '+(date?date.toLocaleString('de-DE'):'unbekannt');observed.append(line)}const age=document.createElement('small');const days=ageDays(item);age.className='news-age age-'+ageKind(days);age.textContent=days===null?'? Erfassungsalter unbekannt':days===0?'◷ Kürzlich erfasst · weniger als 24 Stunden im Datenbestand':(days<=3?'↻ Bereits bekannt':'◷ Länger bekannt')+' · seit '+days+' '+(days===1?'Tag':'Tagen')+' im Datenbestand';observed.append(age);a.className='news-card';a.append(tag,n,meta,observed);const wm=newsWatchMatch(item);if(!marketOnly&&(wm.exact.length||wm.named.length)){const match=document.createElement('small');match.className='muted';match.textContent=[wm.exact.length?'ISIN-Treffer: '+wm.exact.join(', '):'',wm.named.length?'Ungeprüfter Namenstreffer: '+wm.named.join(', '):''].filter(Boolean).join(' · ');a.append(match)}if(hasDateChange(item)){const changed=document.createElement('div');changed.className='news-feed-change';const heading=document.createElement('strong');heading.textContent='⚠ Feed-Datum nachträglich geändert';changed.append(heading);for(const [label,value] of [['Erstes bekanntes Feed-Datum',item.first_feed_date],['Letztes bekanntes Feed-Datum',item.last_feed_date],['Letzte Änderung erkannt',item.feed_date_changed_at]]){const line=document.createElement('small');const date=parseObserved(value);line.textContent=label+': '+(date?date.toLocaleString('de-DE'):'unbekannt');changed.append(line)}const count=document.createElement('small');count.textContent='Datumsänderungen: '+item.feed_date_changes+(item.feed_date_change_direction==='newer'?' · zuletzt neueres Datum':item.feed_date_change_direction==='older'?' · zuletzt älteres Datum':'');changed.append(count);const note=document.createElement('small');note.textContent='Eine inhaltliche Aktualisierung des Artikels ist nicht bestätigt.';changed.append(note);a.append(changed)}a.append(warning);list.append(a)}}select.onchange=render;sf.onchange=render;af.onchange=render;df.onchange=render;render()}catch(e){target.textContent='Nachrichtendaten noch nicht verfügbar. Erster Abruf oder Veröffentlichung steht aus.'}}
+
+async function loadNews(target,metric,personal=false,marketOnly=false){
+ try{
+  const response=await fetch('news.json',{cache:'no-store'});if(!response.ok)throw Error('HTTP '+response.status);
+  const data=await response.json();if(!Array.isArray(data.items))throw Error('Ungültige Daten');
+  const all=data.items.filter(x=>x&&typeof x.title==='string'&&typeof x.url==='string'&&x.url.startsWith('https://'));
+  const unique=[...new Map(all.map(x=>[x.url,x])).values()];
+  const matched=marketOnly?[]:unique.filter(x=>{const m=newsWatchMatch(x);return m.exact.length||m.named.length});
+  if(metric)metric.textContent=String(matched.length);
+  const parseObserved=v=>typeof v==='string'&&v.trim()&&Number.isFinite(Date.parse(v))?new Date(v):null;
+  const reference=parseObserved(data.updated);
+  const formatDate=d=>d?d.toLocaleString('de-DE'):'unbekannt';
+  const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!==undefined)e.textContent=txt;if(cls)e.className=cls;return e};
+  target.replaceChildren();const root=el('div',undefined,'news-view');target.append(root);
+  const partial=Array.isArray(data.errors)&&data.errors.length>0;
+  const info=el('p','Datenstand: '+formatDate(reference)+' · '+(marketOnly?unique.length+' allgemeine Meldungen':matched.length+' Watchlist-Hinweise (davon '+matched.filter(x=>newsWatchMatch(x).exact.length).length+' ISIN-Treffer)'+(personal?'':' · '+unique.length+' allgemeine Meldungen'))+(partial?' · Teilabruf fehlgeschlagen – Meldungen können fehlen.':''),'news-data-status'+(partial?' has-errors':''));root.append(info);
+  const filters=el('div',undefined,'feedfilters');
+  function filter(label,aria,options,visible=true){
+   const select=el('select');select.setAttribute('aria-label',aria);
+   for(const [v,t] of options){const o=el('option',t);o.value=v;select.append(o)}
+   if(visible){const field=el('label',label,'news-filter-field');field.append(select);filters.append(field)}return select;
+  }
+  const select=filter('Bereich','Nachrichtenfilter',[['match','Meine Watchlist'],['all','Alle Marktnachrichten']],!personal&&!marketOnly);
+  const sf=filter('Hinweistyp','Nachrichten-Ampel',[['all','Alle Hinweise'],...Object.entries(signalLabels)]);
+  const af=filter('Erfassungsalter','Erfassungsalter',[['all','Jedes Erfassungsalter'],['recent','Kürzlich erfasst'],['known','Bereits bekannt'],['old','Länger bekannt'],['unknown','Erfassungsalter unbekannt']]);
+  const df=filter('Feed-Datum','Feed-Datumsänderungen',[['all','Alle Feed-Datumsangaben'],['changed','Feed-Datum geändert'],['newer','Zuletzt neueres Feed-Datum'],['older','Zuletzt älteres Feed-Datum'],['unchanged','Keine Änderung erkannt']]);
+  root.append(filters);
+  const help=el('details',undefined,'news-explanation');help.append(el('summary','Automatische Schlagwort-Hinweise · keine Handelssignale'),el('p',(marketOnly?'':'Watchlist-Treffer aus Überschriften sind ungeprüft; die aktuellen RSS-Quellen liefern keine ISIN. ')+'Automatische Schlagwort-Hinweise nur aus Überschriften. Keine bestätigte Bewertung, kein Kauf- oder Verkaufssignal. Insider-Hinweise sind nicht verifiziert. Das Feed-Datum ist kein bestätigtes Veröffentlichungsdatum. Auch ältere Artikel können erneut im Feed erscheinen. Das Erfassungsalter zählt ab der ersten Erfassung im Datenbestand, nicht ab der Veröffentlichung.'));root.append(help);
+  const hits=el('p',undefined,'news-result-count');hits.setAttribute('aria-live','polite');root.append(hits);
+  const list=el('div',undefined,'news-list');root.append(list);
+  function hasDateChange(x){return Number.isInteger(x.feed_date_changes)&&x.feed_date_changes>0}
+  function dateMatches(x){return df.value==='all'||(df.value==='changed'&&hasDateChange(x))||(df.value==='unchanged'&&x.feed_date_changes===0)||(['newer','older'].includes(df.value)&&hasDateChange(x)&&x.feed_date_change_direction===df.value)}
+  function ageDays(item){const first=parseObserved(item.first_seen_at);return first&&reference&&reference>=first?Math.floor((reference-first)/86400000):null}
+  function ageKind(days){return days===null?'unknown':days===0?'recent':days<=3?'known':'old'}
+  function render(){
+   list.replaceChildren();
+   const base=marketOnly?unique:personal||select.value==='match'?matched:unique;
+   const rows=base.filter(x=>(sf.value==='all'||signal(x.title)===sf.value)&&(af.value==='all'||ageKind(ageDays(x))===af.value));
+   const visible=rows.filter(dateMatches);
+   hits.textContent=visible.length+' Treffer · '+rows.filter(hasDateChange).length+' mit geändertem Feed-Datum vor Datumsfilter'+(visible.length>60?' · erste 60 angezeigt':'');
+   if(!visible.length){list.append(el('p','Keine Meldungen für diesen Filter. Das bedeutet nicht, dass keine Nachrichten existieren.','news-empty'))}
+   for(const item of visible.slice(0,60)){
+    const kind=signal(item.title),days=ageDays(item),a=el('article',undefined,'news-card');a.dataset.signal=kind;
+    const top=el('div',undefined,'news-card-top');
+    const age=el('small',days===null?'? Erfassungsalter unbekannt':days===0?'◷ Kürzlich erfasst · < 24 Std.':(days<=3?'↻ Bereits bekannt':'◷ Länger bekannt')+' · '+days+' '+(days===1?'Tag':'Tage')+' im Bestand','news-age age-'+ageKind(days));
+    top.append(el('span',signalLabels[kind],'signal '+kind),age);
+    const n=el('strong',undefined,'news-headline');n.append(link(item.title,item.url));
+    const meta=el('small',(item.source||'Quelle unbekannt')+' · Feed-Datum: '+formatDate(parseObserved(item.date)),'news-source-line');
+    const warnings=el('div',undefined,'news-warning-row');warnings.append(el('span','⚠ Originaldatum ungeprüft','news-date-warning'));
+    if(hasDateChange(item))warnings.append(el('span','↻ Feed-Datum nachträglich geändert','news-change-warning'));
+    a.append(top,n,meta,warnings);
+    if(!marketOnly){const wm=newsWatchMatch(item);if(wm.exact.length||wm.named.length)a.append(el('small',[wm.exact.length?'ISIN-Treffer: '+wm.exact.join(', '):'',wm.named.length?'Ungeprüfter Namenstreffer: '+wm.named.join(', '):''].filter(Boolean).join(' · '),'news-match'))}
+    const bottom=el('div',undefined,'news-card-bottom');
+    const details=el('details');details.append(el('summary','Zeitangaben & Prüfdetails'));
+    const observed=el('div',undefined,'news-observed');
+    for(const [label,date] of [['Erstmals erfasst',parseObserved(item.first_seen_at)],['Zuletzt erfasst',parseObserved(item.last_seen_at)]])observed.append(el('small',label+': '+formatDate(date)));
+    details.append(observed);
+    if(hasDateChange(item)){
+     const changed=el('div',undefined,'news-feed-change');changed.append(el('strong','Feed-Datum nachträglich geändert'));
+     for(const [label,value] of [['Erstes bekanntes Feed-Datum',item.first_feed_date],['Letztes bekanntes Feed-Datum',item.last_feed_date],['Letzte Änderung erkannt',item.feed_date_changed_at]])changed.append(el('small',label+': '+formatDate(parseObserved(value))));
+     changed.append(el('small','Datumsänderungen: '+item.feed_date_changes+(item.feed_date_change_direction==='newer'?' · zuletzt neueres Datum':item.feed_date_change_direction==='older'?' · zuletzt älteres Datum':'')),el('small','Eine inhaltliche Aktualisierung des Artikels ist nicht bestätigt.'));
+     details.append(changed);
+    }
+    const original=link('Originalmeldung ↗',item.url);original.className='news-source-link';bottom.append(details,original);a.append(bottom);list.append(a);
+   }
+  }
+  select.onchange=render;sf.onchange=render;af.onchange=render;df.onchange=render;render();
+ }catch(e){target.textContent='Nachrichtendaten noch nicht verfügbar. Erster Abruf oder Veröffentlichung steht aus.'}
+}
 async function loadInsider(target,metric,priorityTarget,personal=false){
  try{
   const response=await fetch('insider.json',{cache:'no-store'});
