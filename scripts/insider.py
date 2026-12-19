@@ -4,6 +4,7 @@ from datetime import datetime, timezone, timedelta, date
 from pathlib import Path
 import re
 import urllib.error
+from isin_cik_pilot import issuer_cik
 
 out = {"updated": datetime.now(timezone.utc).isoformat(), "items": [], "errors": [], "coverage": "Latest 100 Form 4 filings, not exhaustive"}
 agent = os.environ.get("SEC_USER_AGENT", "").strip()
@@ -185,7 +186,7 @@ try:
                     continue
                 for number in targeted_links.get(href, ()):
                     targeted_counts[number] += 1
-                out["items"].append({"company":val(doc,"issuer/issuerName"),"ticker":val(doc,"issuer/issuerTradingSymbol"),"owner": "; ".join(val(o,"reportingOwnerId/rptOwnerName") for o in owners),"role":"; ".join(val(o,"reportingOwnerRelationship/officerTitle") or ("Director" if val(o,"reportingOwnerRelationship/isDirector") in ("1","true") else "Other reporting owner") for o in owners),"date":val(tx,"transactionDate/value"),"kind":kind,"shares":val(tx,"transactionAmounts/transactionShares/value"),"price":val(tx,"transactionAmounts/transactionPricePerShare/value"),"url":resolved_href})
+                out["items"].append({"issuer_cik":issuer_cik(doc),"company":val(doc,"issuer/issuerName"),"ticker":val(doc,"issuer/issuerTradingSymbol"),"owner": "; ".join(val(o,"reportingOwnerId/rptOwnerName") for o in owners),"role":"; ".join(val(o,"reportingOwnerRelationship/officerTitle") or ("Director" if val(o,"reportingOwnerRelationship/isDirector") in ("1","true") else "Other reporting owner") for o in owners),"date":val(tx,"transactionDate/value"),"kind":kind,"shares":val(tx,"transactionAmounts/transactionShares/value"),"price":val(tx,"transactionAmounts/transactionPricePerShare/value"),"url":resolved_href})
                 stats["parsed_transactions"] += 1
         except Exception as e:
             stats["failed"] += 1
