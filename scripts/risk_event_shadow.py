@@ -16,6 +16,8 @@ MORE_UNCERTAIN = re.compile(r"\b(?:expects?|expected|erwartet|befürchtet|fears?
 FOLLOWUP = re.compile(r"[.:]\s+(?:what went wrong|what else (?:do|don't) investors know|was ist passiert|was bedeutet das)\?\s*$",re.I)
 MORE_NEGATED_LEFT = re.compile(r"\b(?:denies?|rules? out|dementiert|verneint)\s+(?:[\w-]+\s+){0,3}$",re.I)
 MORE_RESOLVED_RIGHT = re.compile(r"^\s+(?:(?:was|were|has been|wurde|ist|konnte)\s+)?(?:resolved|averted|denied|dementiert|behoben|abgewendet|verhindert|ausgeschlossen)\b",re.I)
+ANALYST_FOLLOWUP = re.compile(r"\s+[–—-]\s+zu recht\?\s*$",re.I)
+EXPLICIT_DOWNGRADE = re.compile(r"\b(?:nach (?:einem )?analysten[- ]downgrade|after (?:a |an )?(?:rare |double |rare double )?downgrade(?: to (?:sell|hold|underperform|neutral))?|(?:analyst|broker) downgrades?|stuft .{1,80} herab)\b",re.I)
 ANALYST_CONTEXT = re.compile(r"\b(?:analyst(?:en|s)?|kursziel|price target|broker rating)\b",re.I)
 
 def core_title(title, source=None):
@@ -27,7 +29,14 @@ def classify_shadow(title,source=None):
     if not isinstance(title,str):
         return [],"invalid_title"
     core=core_title(title,source)
-    if "?" in core or SPECULATIVE.search(core) or MORE_UNCERTAIN.search(core):
+    # Detach only a narrow rhetorical follow-up to an explicit analyst action.
+    analyst_downgrade=bool(EXPLICIT_DOWNGRADE.search(core))
+    if analyst_downgrade:
+        core=ANALYST_FOLLOWUP.sub("",core)
+    # English "falls after a downgrade" is an observed price move, not the
+    # German conditional conjunction "falls". Apply this exception only here.
+    uncertainty_core=re.sub(r"\bfalls\s+after\b","after",core,flags=re.I) if analyst_downgrade else core
+    if "?" in core or SPECULATIVE.search(uncertainty_core) or MORE_UNCERTAIN.search(uncertainty_core):
         return [],"uncertain_or_question"
     hits={}
     for level,category,pattern in RULES+EXTRA_RULES:
@@ -111,6 +120,11 @@ def self_test():
         ("Analyst erwartet Example Gewinnwarnung",None),
         ("Analyst senkt Kursziel wegen Lieferengpässen",None),
         ("Example Aktie fällt um 8 Prozent",None),
+        ("Example stock falls after rare double downgrade to sell at Broker","Analystenabstufung"),
+        ("Example Aktie gibt nach Analysten-Downgrade nach – zu Recht?","Analystenabstufung"),
+        ("Example könnte nach Analysten-Downgrade fallen – zu Recht?",None),
+        ("Example Aktie: Analysten-Downgrade?",None),
+        ("Example Gewinnwarnung - Kursziel sinkt - Aktienanalyse",None),
     ]
     for title,expected in cases:
         hits,_=classify_shadow(title)
