@@ -268,5 +268,20 @@ class AdapterTests(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertEqual(collect(data(headline(title)), data(), data())["items"], [])
 
+    def test_event_comparison_does_not_change_results(self):
+        from opportunity_event_shadow import Comparison
+        sample=data(headline("Siemens wins $25 million government contract"),
+                    headline("Siemens: Umsatzwachstum im Fokus"),
+                    headline("Siemens raises full-year revenue guidance"))
+        comparison=Comparison()
+        old=collect(sample,data(),data())
+        new=collect(sample,data(),data(),event_comparison=comparison)
+        self.assertEqual(old["items"],new["items"])
+        self.assertEqual(old["diagnostics"],new["diagnostics"])
+        counts=comparison.summary()["counts"]
+        self.assertEqual(counts["identity_matched_headlines"],3)
+        self.assertGreaterEqual(counts["new_only"],1)
+        self.assertEqual(counts["old_only"],1)
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
