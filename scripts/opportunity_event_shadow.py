@@ -34,10 +34,18 @@ def classify(title,recipient=()):
         return set(recipient),"explicit_recipient"
     if DIRECTION_AMBIGUITY.search(title):
         return set(),"unclear_recipient"
-    categories={category for category,pattern in RULES if re.search(pattern,title,re.I)}
-    if "partnership" in categories and FUTURE_PARTNERSHIP.search(title):
-        categories.discard("partnership")
-        if not categories:return set(),"uncertain_or_negative"
+    categories=set()
+    future_spans=[m.span() for m in FUTURE_PARTNERSHIP.finditer(title)]
+    blocked_partnership=False
+    for category,pattern in RULES:
+        for match in re.finditer(pattern,title,re.I):
+            # A future marker must qualify the event itself, not its stated purpose.
+            if category=="partnership" and any(start<=match.start()<end for start,end in future_spans):
+                blocked_partnership=True
+                continue
+            categories.add(category)
+    if not categories and blocked_partnership:
+        return set(),"uncertain_or_negative"
     return categories,"explicit_event" if categories else "missing_explicit_event"
 
 class Comparison:
@@ -98,6 +106,12 @@ def self_test():
         ("Example Robotics And Partner Enter Strategic Alliance To Help Manufacturers Produce Metal Parts On-Site","partnership"),
         ("Example Bank and Partner launch strategic partnership for digital wealth management","partnership"),
         ("Example and Partner announce a strategic partnership","partnership"),
+        ("OPAL Fuels and Waste Pro Announce Strategic Partnership to Expand RNG and CNG Fueling Infrastructure","partnership"),
+        ("Example and Partner announce an alliance to launch new services","partnership"),
+        ("Example and Partner plan to launch a partnership to expand services",None),
+        ("Example and Partner will expand strategic partnership",None),
+        ("Example and Partner to enter strategic alliance to expand services",None),
+        ("Example and Partner announce possible partnership to expand services",None),
         ("Example and Partner sign a research alliance","partnership"),
         ("Example and Partner will launch strategic partnership",None),
         ("Example and Partner plan to enter strategic alliance",None),
