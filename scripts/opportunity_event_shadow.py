@@ -39,7 +39,9 @@ class Comparison:
         self.added=Counter()
         self.removed=Counter()
         self.reasons=Counter()
-    def observe(self,title,recipient,legacy):
+        self.samples={}
+        self.sample_keys=set()
+    def observe(self,title,recipient,legacy,source=None,url=None):
         old=set(legacy)
         new,reason=classify(title,recipient)
         self.counts["identity_matched_headlines"]+=1
@@ -51,6 +53,17 @@ class Comparison:
         if old and not new:self.reasons[reason]+=1
         self.added.update(new-old)
         self.removed.update(old-new)
+        if old!=new:
+            group="new_only" if new and not old else "old_only" if old and not new else "changed"
+            bucket=self.samples.setdefault(group,[])
+            key=(group," ".join(title.casefold().split()),tuple(sorted(old)),tuple(sorted(new)))
+            if len(bucket)<30 and key not in self.sample_keys:
+                self.sample_keys.add(key)
+                bucket.append({"group":group,"title":" ".join(title.split())[:500],
+                    "source":str(source or "")[:150],"url":str(url or "")[:2000],
+                    "legacy":sorted(old),"shadow":sorted(new),"reason":reason})
+    def review_samples(self):
+        return [x for group in sorted(self.samples) for x in self.samples[group]]
     def summary(self):
         return {"status":"shadow_only","counts":dict(self.counts),"added_categories":dict(self.added),
                 "removed_categories":dict(self.removed),"old_only_reasons":dict(self.reasons)}
@@ -79,6 +92,10 @@ def self_test():
     c=Comparison();c.observe("Example wins $25 million government contract",[],[])
     c.observe("Example: Umsatzwachstum im Fokus",[],["growth"])
     assert c.summary()["counts"]["new_only"]==1 and c.summary()["counts"]["old_only"]==1
+    assert len(c.review_samples())==2
+    for i in range(40):
+        c.observe(f"Example {i} wins $25 million government contract",[],[])
+    assert len([x for x in c.review_samples() if x["group"]=="new_only"])==30
     print("Opportunity event shadow tests passed")
 
 if __name__=="__main__":
