@@ -12,6 +12,25 @@ def headline(title, **extra):
     return dict(title=title, url="https://example.com/news", **extra)
 
 class AdapterTests(unittest.TestCase):
+    def test_expanded_mode_and_legacy_rollback(self):
+        h = data(headline("Rocket Lab wins $25 million contract"))
+        self.assertEqual(collect(h, data(), data())["items"], [])
+        expanded = collect(h, data(), data(), event_mode="expanded")
+        self.assertEqual(expanded["event_mode"], "expanded")
+        self.assertEqual(expanded["items"][0]["score"], 25)
+        self.assertEqual(collect(h, data(), data(), event_mode="legacy")["items"], [])
+
+    def test_expanded_mode_excludes_other_actor_and_uncertainty(self):
+        for title in ("Rocket Lab's Partner wins $25 million contract",
+                      "Rocket Lab Partner wins $25 million contract",
+                      "Rocket Lab could win $25 million contract",
+                      "Rocket Lab will launch strategic partnership"):
+            self.assertEqual(collect(data(headline(title)), data(), data(), event_mode="expanded")["items"], [], title)
+
+    def test_expanded_mode_preserves_direct_existing_hint(self):
+        h = data(headline("Siemens erhält Großauftrag"))
+        self.assertEqual(collect(h, data(), data(), event_mode="expanded")["items"][0]["score"], 25)
+
     def test_public_european_issuer(self):
         rows = collect(data(headline("Siemens erhält Großauftrag")), data(), data())["items"]
         self.assertEqual(rows[0]["company_id"], "XETRA:SIE")
