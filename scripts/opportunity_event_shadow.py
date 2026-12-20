@@ -2,7 +2,7 @@
 import re
 from collections import Counter
 
-UNCERTAIN_OR_NEGATIVE=re.compile(r"\b(?:kein(?:e|en|em|er|es)?|nicht|ohne|verliert|verloren|storniert|gerüchte?|möglich(?:e[rsnm]?)?|könnte|angeblich|unbestätigt|spekulation(?:en)?|erwartet|geplant|plant|droht|prüft|erwägt|verhandelt|verhandlungen|verfehlt|rückgang|sinkt|senkt|gewinnwarnung|trotz|scheitert|gescheitert|verzögert|abgelehnt|widerrufen|analyst(?:en|s)?|kursziel|price target|lost|loses|cancelled|canceled|rumou?rs?|could|may|might|would|if|no|not|denies|potential|possible|expected|expects|considering|considers|plans|planning|seeks|seeking|bids?|reportedly|allegedly|unconfirmed|failed|fails|failure|delayed|delay|cuts|declines|falls|misses|slows|slowdown|warns|warning|slower|lower|despite|prediction|predicts|rejected|withdrawn|unverified)\b",re.I)
+UNCERTAIN_OR_NEGATIVE=re.compile(r"\b(?:kein(?:e|en|em|er|es)?|nicht|ohne|verliert|verloren|storniert|gerüchte?|möglich(?:e[rsnm]?)?|könnte|angeblich|unbestätigt|spekulation(?:en)?|erwartet|geplant|plant|droht|prüft|erwägt|verhandelt|verhandlungen|verfehlt|rückgang|sinkt|senkt|gewinnwarnung|trotz|scheitert|gescheitert|verzögert|abgelehnt|widerrufen|analyst(?:en|s)?|kursziel|price target|lost|loses|cancelled|canceled|rumou?rs?|could|may|might|would|if|no|not|denies|potential|possible|expected|expects|considering|considers|plans|planning|seeks|seeking|bids?|reportedly|allegedly|unconfirmed|failed|fails|failure|delayed|delay|cuts|declines|falls|misses|slows|slowed|stalls|stalled|tumbles|fell|slowdown|warns|warning|slower|lower|despite|prediction|predicts|rejected|withdrawn|unverified)\b",re.I)
 RULES=[
  ("major_order",r"\b(?:erhält|gewinnt|sichert sich|bekommt)\s+(?:einen |den |neuen |weiteren )?(?:(?:groß|gross|millionen|milliarden|forschungs)auftrag|auftrag|(?:staatliche )?fördermittel)\b"),
  ("major_order",r"\b(?:erhält|gewinnt|sichert sich)\s+(?:einen |den )?(?:[\d.,]+\s*(?:millionen|milliarden|mio\.?|mrd\.?)\s*(?:euro|usd|dollar)?[- ]*)auftrag\b"),
@@ -13,12 +13,15 @@ RULES=[
  ("growth",r"\b(?:steigert|erhöht)\s+(?:den |seinen |die )?(?:umsatz|gewinn)|(?:umsatz|gewinn)\s+(?:steigt|wächst|verdoppelt sich)\b"),
  ("growth",r"\b(?:hebt (?:die |seine )?(?:(?:jahres|umsatz|gewinn|ergebnis)[ -]?)?prognose an|erhöht (?:die |seine )?(?:jahres|umsatz|gewinn|ergebnis)prognose|raises? (?:its |the )?(?:(?:full[- ]year|annual|revenue|earnings|profit)\s+){0,2}(?:guidance|outlook|forecast))\b"),
  ("growth",r"\b(?:reports|posts)\s+(?:record (?:revenue|profit)|(?:revenue|earnings) growth)|(?:revenue|sales|profit|earnings)\s+(?:rises?|grows?|jumps?|surges?|doubles?)\b"),
+ ("growth",r"\b(?:reports|posts)\s+[\d.,]+\s*%\s*(?:(?:q[1-4]|full[- ]year|annual|quarterly|year[- ]over[- ]year|yoy)\s+){0,2}(?:revenue|sales|earnings|profit)\s+growth\b"),
+ ("growth",r"\b(?:meldet|erzielt)\s+[\d.,]+\s*(?:%|prozent)\s+(?:umsatz|gewinn)wachstum\b"),
  ("growth",r"\b(?:eröffnet (?:ein |eine |einen )?(?:neues werk|neue fabrik|neuen standort)|opens (?:a )?new (?:factory|plant|production facility))\b"),
  ("innovation",r"\b(?:stellt (?:ein )?neues produkt vor|bringt (?:ein )?neues produkt auf den markt|(?:launches|unveils|introduces) (?:a )?new (?:product|technology)|(?:erhält|sichert sich) (?:ein )?patent|(?:is granted|receives|secures) (?:a )?patent|stellt (?:eine )?neue technologie vor)\b"),
  ("innovation",r"\b(?:achieves (?:a )?(?:major |key )?technological milestone|successfully demonstrates (?:a )?new technology|erreicht (?:einen )?technologischen meilenstein|demonstriert erfolgreich (?:eine )?neue technologie)\b"),
  ("innovation",r"\b(?:erhält (?:die |eine )?(?:marktzulassung|zulassung für)|(?:receives|secures|obtains) (?:fda|ema|regulatory) approval)\b"),
  ("partnership",r"\b(?:schließt|vereinbart|unterzeichnet)\s+(?:eine |einen )?(?:strategische |strategischen )?(?:partnerschaft|kooperation|forschungskooperation|kooperationsvertrag)\b"),
- ("partnership",r"\b(?:forms|signs|enters into)\s+(?:a |an )?(?:strategic |research )?(?:partnership|alliance|collaboration agreement)\b"),
+ ("partnership",r"\b(?:forms|signs|enters into|enters|announces?|launches?|expands?|broadens?|strengthens?)\s+(?:a |an |the |its )?(?:global |existing |new )?(?:strategic |research )?(?:partnership|alliance|collaboration agreement)\b"),
+ ("partnership",r"\b(?:kündigt|meldet|erweitert|vertieft)\s+(?:eine |die |seine )?(?:bestehende |neue )?(?:strategische |forschungs)?(?:partnerschaft|kooperation)(?:\s+an)?\b"),
  ("partnership",r"\b(?:schließt (?:die )?übernahme ab|completes (?:its |the |an )?acquisition|erwirbt (?:eine )?(?:mehrheitsbeteiligung|minderheitsbeteiligung)|acquires (?:a )?(?:majority|minority) stake)\b"),
 ]
 DIRECTION_AMBIGUITY=re.compile(r"\b(?:awards?|awarded)\s+(?:[\w$€£.,-]+\s+){0,6}(?:contract|order|grant)\s+to\b|\bvergibt\s+(?:[\w-]+\s+){0,4}(?:auftrag|fördermittel)\s+an\b",re.I)
@@ -85,6 +88,15 @@ def self_test():
         ("Example could open a new factory",None),
         ("Example analyst raises price target",None),
         ("Example completes the acquisition","partnership"),
+        ("Example and Partner Expand Global Strategic Partnership","partnership"),
+        ("Example announces strategic partnership with Partner","partnership"),
+        ("Example enters strategic alliance with Partner","partnership"),
+        ("Example reports 97% Q4 revenue growth","growth"),
+        ("Example meldet 20 Prozent Umsatzwachstum","growth"),
+        ("Example reaffirmed annual revenue growth guidance",None),
+        ("Example revenue growth has slowed",None),
+        ("Example reports 97% revenue growth but profit fell",None),
+        ("Example could announce strategic partnership",None),
     ]:
         cats,_=classify(text)
         assert cats==({category} if category else set()),(text,cats)
