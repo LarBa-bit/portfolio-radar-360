@@ -260,7 +260,7 @@ jobs:
         run: python3 scripts/test_gkg_pilot.py
       - name: Collect risk research hints
         env:
-          RADAR_EVENT_MODE: ${{ vars.RADAR_EVENT_MODE || 'legacy' }}
+          RADAR_EVENT_MODE: ${{ vars.RADAR_EVENT_MODE || 'expanded' }}
         run: python3 scripts/risk.py
       - name: Test expanded risk event shadow
         run: python3 scripts/risk_event_shadow.py --self-test
@@ -318,7 +318,7 @@ jobs:
         run: python3 scripts/test_freshness_shadow.py
       - name: Collect opportunity research hints
         env:
-          RADAR_EVENT_MODE: ${{ vars.RADAR_EVENT_MODE || 'legacy' }}
+          RADAR_EVENT_MODE: ${{ vars.RADAR_EVENT_MODE || 'expanded' }}
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: python3 scripts/opportunity_collect.py
       - name: Test combined short research priority
