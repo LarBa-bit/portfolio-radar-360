@@ -1,5 +1,6 @@
 """Headline-based risk research hints; no verified risk assessment."""
 import json
+import os
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -42,7 +43,11 @@ def classify(title):
             break
     return sorted(hits, key=lambda hit: RANK[hit["level"]], reverse=True)
 
-def build(data):
+def build(data, event_mode="legacy"):
+    if event_mode not in ("legacy", "expanded"):
+        raise ValueError("Invalid risk event mode")
+    if event_mode == "expanded":
+        from risk_event_shadow import classify_shadow
     results = []
     seen = set()
     for item in data["items"]:
@@ -50,7 +55,7 @@ def build(data):
         url = item.get("url", "")
         if not isinstance(title, str) or not isinstance(url, str) or not url.startswith("https://"):
             continue
-        hits = classify(title)
+        hits = classify_shadow(title, item.get("source"))[0] if event_mode == "expanded" else classify(title)
         if not hits or url in seen:
             continue
         seen.add(url)
@@ -61,6 +66,7 @@ def build(data):
     rank = {"high": 3, "medium": 2, "low": 1}
     results.sort(key=lambda x: (rank[x["level"]], x["date"]), reverse=True)
     return {"updated": datetime.now(timezone.utc).isoformat(),
+            "event_mode": event_mode,
             "news_updated": data.get("updated"), "errors": data.get("errors", []),
             "coverage": "Headline keyword research hints only; not exhaustive or verified",
             "items": results}
@@ -94,7 +100,13 @@ def self_test():
     for title, expected in cases:
         hits = classify(title)
         assert (hits[0]["level"] if hits else None) == expected, (title, hits)
-    print("Risk self-test: 22 checks passed")
+    extra = {"items": [{"title": "Firma meldet Dividendenkürzung", "url": "https://example.com/cut"},
+                        {"title": "Firma könnte Dividendenkürzung melden", "url": "https://example.com/speculative"}]}
+    assert build(extra)["items"] == []
+    expanded = build(extra, "expanded")
+    assert expanded["event_mode"] == "expanded"
+    assert len(expanded["items"]) == 1 and expanded["items"][0]["categories"] == ["Dividendenkürzung"]
+    print("Risk self-test: legacy and expanded checks passed")
 
 if __name__ == "__main__":
     import sys
@@ -102,6 +114,7 @@ if __name__ == "__main__":
         self_test()
     else:
         data = json.loads(Path("history/news.json" if Path("history/news.json").exists() else "news.json").read_text(encoding="utf-8"))
-        result = build(data)
+        result = build(data, os.environ.get("RADAR_EVENT_MODE", "legacy"))
+        print(f"Risk event mode: {result['event_mode']}")
         Path("risk.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
         print(f"Risk research hints: {len(result['items'])}")
