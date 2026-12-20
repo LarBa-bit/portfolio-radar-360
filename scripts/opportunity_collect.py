@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from datetime import datetime, timezone
 from opportunity import build
-from opportunity_event_shadow import Comparison as OpportunityEventComparison
+from opportunity_event_shadow import Comparison as OpportunityEventComparison, classify as expanded_classify, RULES as EXPANDED_RULES
 from freshness_shadow import compare as compare_freshness
 from sec_shadow import apply as apply_sec_shadow
 from xetra_directory import load as load_xetra, merge as merge_xetra
@@ -130,7 +130,27 @@ def load_sec_directory():
         return [], "SEC directory unavailable: " + type(exc).__name__
 
 
-def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), xetra_error=None, rejected_samples=None, event_comparison=None):
+def selected_event_categories(title, recipient, legacy, leading, event_mode):
+    if event_mode == "legacy":
+        return legacy
+    expanded, _ = expanded_classify(title, recipient)
+    # Retain only expanded categories with a directly led event for new signals.
+    # An issuer leading a possessive or a headline naming another actor is not
+    # enough (e.g. "Example's Subsidiary wins ...").
+    direct = set(recipient)
+    for alias in leading:
+        tail = title[len(alias):]
+        if not tail or not tail[0].isspace():
+            continue
+        tail = re.sub(r"^\s*\([\w:.\- ]{1,40}\)\s*", "", tail).lstrip()
+        direct.update(category for category, pattern in EXPANDED_RULES
+                      if re.match(pattern, tail, re.I))
+    return sorted(expanded & (set(legacy) | direct))
+
+
+def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), xetra_error=None, rejected_samples=None, event_comparison=None, event_mode="legacy"):
+    if event_mode not in ("legacy", "expanded"):
+        raise ValueError("Invalid opportunity event mode")
     signals = []
     diagnostics = {key: {"total": 0, "unmatched": 0, "ambiguous": 0, "not_leading": 0, "recipient_matched": 0, "matched": 0, "negative_filter": 0, "no_rule": 0, "signal_headlines": 0, "categories": {}, "issuers": set()} for key in ("news", "risk")}
     def sample(reason, title, item, is_risk):
@@ -220,7 +240,7 @@ def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), x
             stats["recipient_matched"] += 1
         ticker = next(iter(ids))
         name = display_names.get(ticker) or next(name for name, values in names.items() if ticker in values)
-        return name, ticker, recipient
+        return name, ticker, recipient, leading
     for data, is_risk in [(news, False), (risk, True)]:
         stats = diagnostics["risk" if is_risk else "news"]
         for item in data.get("items", []):
@@ -235,7 +255,7 @@ def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), x
                 if stats["not_leading"] > before:
                     sample("not_leading", title, item, is_risk)
                 continue
-            name, ticker, recipient = match
+            name, ticker, recipient, leading = match
             stats["matched"] += 1
             stats["issuers"].add(ticker)
             url = item.get("url")
@@ -252,6 +272,7 @@ def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), x
                 matched_rules = recipient or [category for category, pattern in RULES if re.search(pattern, title, re.I)]
                 if event_comparison is not None:
                     event_comparison.observe(title,recipient,matched_rules,source=source,url=url)
+                matched_rules = selected_event_categories(title, recipient, matched_rules, leading, event_mode)
                 stats["signal_headlines" if matched_rules else "no_rule"] += 1
                 if not matched_rules:
                     sample("no_rule", title, item, is_risk)
@@ -271,6 +292,7 @@ def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), x
     for stats in diagnostics.values():
         stats["unique_issuers"] = len(stats.pop("issuers"))
     return {"updated": datetime.now(timezone.utc).isoformat(),
+            "event_mode": event_mode,
             "freshness_shadow": freshness,
             "diagnostics": diagnostics,
             "directory": {"source": "SEC company_tickers.json", "rows": len(directory), "usable_issuers": len(added), "aliases": len(aliases), "error": directory_error},
@@ -289,7 +311,24 @@ if __name__ == "__main__":
     review_with_directory(data[2], directory, xetra, PUBLIC_ISSUERS)
     rejected_samples = {}
     event_comparison=OpportunityEventComparison()
-    result = collect(*data, rejected_samples=rejected_samples, directory=directory, directory_error=directory_error, xetra=xetra, xetra_error=xetra_error,event_comparison=event_comparison)
+    result = collect(*data, rejected_samples=rejected_samples, directory=directory, directory_error=directory_error, xetra=xetra, xetra_error=xetra_error,event_comparison=event_comparison, event_mode=os.environ.get("RADAR_EVENT_MODE", "legacy"))
+    print(f"Opportunity event mode: {result['event_mode']}")
+    if result["event_mode"] == "legacy":
+        # Rehearse the full expanded scoring path with the same inputs;
+        # only the legacy result is published until the switch is enabled.
+        from risk import build as build_risk
+        pilot = collect(data[0], data[1], build_risk(data[0], "expanded"),
+                        directory=directory, directory_error=directory_error,
+                        xetra=xetra, xetra_error=xetra_error, event_mode="expanded")
+        old_scores = {r["company_id"]: r["score"] for r in result["items"]}
+        new_scores = {r["company_id"]: r["score"] for r in pilot["items"]}
+        print("Expanded event integration rehearsal: " + json.dumps({
+            "legacy_candidates": len(old_scores), "expanded_candidates": len(new_scores),
+            "added_candidates": len(new_scores.keys() - old_scores.keys()),
+            "removed_candidates": len(old_scores.keys() - new_scores.keys()),
+            "changed_scores": sum(old_scores[k] != new_scores[k] for k in old_scores.keys() & new_scores.keys()),
+            "expanded_diagnostics": pilot["diagnostics"], "published_mode": "legacy"
+        }, sort_keys=True))
     print('Opportunity event shadow: '+json.dumps(event_comparison.summary(),sort_keys=True,ensure_ascii=False))
     for sample in event_comparison.review_samples():
         print('Opportunity event review sample: '+json.dumps(sample,ensure_ascii=True))
