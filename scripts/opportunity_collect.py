@@ -7,6 +7,7 @@ from decimal import Decimal, InvalidOperation, localcontext
 from pathlib import Path
 from datetime import datetime, timezone
 from opportunity import build
+from opportunity_event_shadow import Comparison as OpportunityEventComparison
 from freshness_shadow import compare as compare_freshness
 from sec_shadow import apply as apply_sec_shadow
 from xetra_directory import load as load_xetra, merge as merge_xetra
@@ -129,7 +130,7 @@ def load_sec_directory():
         return [], "SEC directory unavailable: " + type(exc).__name__
 
 
-def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), xetra_error=None, rejected_samples=None):
+def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), xetra_error=None, rejected_samples=None, event_comparison=None):
     signals = []
     diagnostics = {key: {"total": 0, "unmatched": 0, "ambiguous": 0, "not_leading": 0, "recipient_matched": 0, "matched": 0, "negative_filter": 0, "no_rule": 0, "signal_headlines": 0, "categories": {}, "issuers": set()} for key in ("news", "risk")}
     def sample(reason, title, item, is_risk):
@@ -249,6 +250,8 @@ def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), x
                 signals.append(dict(base, category="risk", risk_level=item.get("level")))
             elif not re.search(r"\b(?:kein|keine|verliert|verloren|gerücht|möglich|könnte|storniert|lost|loses|cancelled|canceled|rumor|rumour|could|may|no|not|denies|verliere|ohne|potential|possible|expected|expects|erwartet|geplant|plant|droht|declines|falls|rückgang|sinkt|verfehlt|misses|slows|slowdown|cuts|senkt|keinen|keinem|keiner|keines|nicht|angeblich|unbestätigt|spekulation|spekulationen|prüft|erwägt|verhandelt|verhandlungen|talks|considering|considers|plans|planning|seeks|seeking|bids|bid|reportedly|allegedly|unconfirmed|might|would|if|failed|fails|failure|delayed|delay|verschoben|scheitert|gescheitert|verzögert|enttäuscht|warns|warning|gewinnwarnung|profit warning|slower|schwächer|weniger|lower|despite|trotz|prediction|predicts|forecast|forecasts|analyst|analysts|analysten|kursziel|rejected|abgelehnt|withdrawn|widerrufen|unverified)\b", title, re.I):
                 matched_rules = recipient or [category for category, pattern in RULES if re.search(pattern, title, re.I)]
+                if event_comparison is not None:
+                    event_comparison.observe(title,recipient,matched_rules)
                 stats["signal_headlines" if matched_rules else "no_rule"] += 1
                 if not matched_rules:
                     sample("no_rule", title, item, is_risk)
@@ -257,6 +260,8 @@ def collect(news, insider, risk, directory=(), directory_error=None, xetra=(), x
                     signals.append(dict(base, category=category))
             else:
                 stats["negative_filter"] += 1
+                if event_comparison is not None:
+                    event_comparison.observe(title,recipient,[])
                 sample("negative_filter", title, item, is_risk)
     activity = insider_activity(insider.get("items", []), datetime.now(timezone.utc).date())
     rows = build(signals, activity)
@@ -283,7 +288,9 @@ if __name__ == "__main__":
     from risk_relationship import review_with_directory
     review_with_directory(data[2], directory, xetra, PUBLIC_ISSUERS)
     rejected_samples = {}
-    result = collect(*data, rejected_samples=rejected_samples, directory=directory, directory_error=directory_error, xetra=xetra, xetra_error=xetra_error)
+    event_comparison=OpportunityEventComparison()
+    result = collect(*data, rejected_samples=rejected_samples, directory=directory, directory_error=directory_error, xetra=xetra, xetra_error=xetra_error,event_comparison=event_comparison)
+    print('Opportunity event shadow: '+json.dumps(event_comparison.summary(),sort_keys=True,ensure_ascii=False))
     print("Xetra directory: " + json.dumps(result["xetra_directory"], sort_keys=True))
     print("Issuer directory: " + json.dumps(result["directory"], sort_keys=True))
     result["sec_shadow_coverage"] = apply_sec_shadow(result["items"], json.loads(Path("filings.json").read_text(encoding="utf-8")), directory, datetime.now(timezone.utc).date())
