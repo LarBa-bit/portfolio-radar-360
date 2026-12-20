@@ -20,10 +20,11 @@ RULES=[
  ("innovation",r"\b(?:achieves (?:a )?(?:major |key )?technological milestone|successfully demonstrates (?:a )?new technology|erreicht (?:einen )?technologischen meilenstein|demonstriert erfolgreich (?:eine )?neue technologie)\b"),
  ("innovation",r"\b(?:erhält (?:die |eine )?(?:marktzulassung|zulassung für)|(?:receives|secures|obtains) (?:fda|ema|regulatory) approval)\b"),
  ("partnership",r"\b(?:schließt|vereinbart|unterzeichnet)\s+(?:eine |einen )?(?:strategische |strategischen )?(?:partnerschaft|kooperation|forschungskooperation|kooperationsvertrag)\b"),
- ("partnership",r"\b(?:forms|signs|enters into|enters|announces?|launches?|expands?|broadens?|strengthens?)\s+(?:a |an |the |its )?(?:global |existing |new )?(?:strategic |research )?(?:partnership|alliance|collaboration agreement)\b"),
+ ("partnership",r"\b(?:forms?|signs?|enter(?:s)?(?: into)?|announce(?:s)?|launch(?:es)?|expands?|broadens?|strengthens?)\s+(?:a |an |the |its )?(?:global |existing |new )?(?:strategic |research )?(?:partnership|alliance|collaboration agreement)\b"),
  ("partnership",r"\b(?:kündigt|meldet|erweitert|vertieft)\s+(?:eine |die |seine )?(?:bestehende |neue )?(?:strategische |forschungs)?(?:partnerschaft|kooperation)(?:\s+an)?\b"),
  ("partnership",r"\b(?:schließt (?:die )?übernahme ab|completes (?:its |the |an )?acquisition|erwirbt (?:eine )?(?:mehrheitsbeteiligung|minderheitsbeteiligung)|acquires (?:a )?(?:majority|minority) stake)\b"),
 ]
+FUTURE_PARTNERSHIP=re.compile(r"\b(?:will|shall|to|plan|intend|aim|set to|about to)\s+(?:form|sign|enter|announce|launch|expand|broaden|strengthen)\b",re.I)
 DIRECTION_AMBIGUITY=re.compile(r"\b(?:awards?|awarded)\s+(?:[\w$€£.,-]+\s+){0,6}(?:contract|order|grant)\s+to\b|\bvergibt\s+(?:[\w-]+\s+){0,4}(?:auftrag|fördermittel)\s+an\b",re.I)
 
 def classify(title,recipient=()):
@@ -34,6 +35,9 @@ def classify(title,recipient=()):
     if DIRECTION_AMBIGUITY.search(title):
         return set(),"unclear_recipient"
     categories={category for category,pattern in RULES if re.search(pattern,title,re.I)}
+    if "partnership" in categories and FUTURE_PARTNERSHIP.search(title):
+        categories.discard("partnership")
+        if not categories:return set(),"uncertain_or_negative"
     return categories,"explicit_event" if categories else "missing_explicit_event"
 
 class Comparison:
@@ -91,6 +95,16 @@ def self_test():
         ("Example and Partner Expand Global Strategic Partnership","partnership"),
         ("Example announces strategic partnership with Partner","partnership"),
         ("Example enters strategic alliance with Partner","partnership"),
+        ("Example Robotics And Partner Enter Strategic Alliance To Help Manufacturers Produce Metal Parts On-Site","partnership"),
+        ("Example Bank and Partner launch strategic partnership for digital wealth management","partnership"),
+        ("Example and Partner announce a strategic partnership","partnership"),
+        ("Example and Partner sign a research alliance","partnership"),
+        ("Example and Partner will launch strategic partnership",None),
+        ("Example and Partner plan to enter strategic alliance",None),
+        ("Example and Partner to announce strategic partnership",None),
+        ("Example and Partner could enter strategic alliance",None),
+        ("Example and Partner launch strategic partnership?",None),
+        ("Example: strategic partnership with Partner - stock analysis",None),
         ("Example reports 97% Q4 revenue growth","growth"),
         ("Example meldet 20 Prozent Umsatzwachstum","growth"),
         ("Example reaffirmed annual revenue growth guidance",None),
