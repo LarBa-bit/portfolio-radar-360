@@ -258,6 +258,12 @@ jobs:
         run: python3 scripts/test_gkg_pilot.py
       - name: Collect risk research hints
         run: python3 scripts/risk.py
+      - name: Test expanded risk event shadow
+        run: python3 scripts/risk_event_shadow.py --self-test
+      - name: Compare expanded risk event detection
+        run: |
+          python3 scripts/risk_event_shadow.py | tee risk_event_shadow_summary.txt
+          cat risk_event_shadow_summary.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Test risk relationship shadow
         run: python3 scripts/test_risk_relationship.py
       - name: Compare risk relationships
