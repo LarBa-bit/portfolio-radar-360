@@ -53,6 +53,8 @@ def compare(data):
     removed=Counter()
     reasons=Counter()
     seen=set()
+    samples={}
+    sample_keys=set()
     for item in data.get("items",[]):
         title,url=item.get("title"),item.get("url")
         if not isinstance(title,str) or not isinstance(url,str) or not url.startswith("https://") or url in seen:
@@ -74,11 +76,21 @@ def compare(data):
             counters["changed_categories"]+=1
         added.update(new_categories-old_categories)
         removed.update(old_categories-new_categories)
-        if old and new and old[0]["level"]!=new[0]["level"]:
+        priority_changed=bool(old and new and old[0]["level"]!=new[0]["level"])
+        if priority_changed:
             counters["changed_priority"]+=1
+        if old_categories!=new_categories or priority_changed:
+            group="new_only" if new and not old else "old_only" if old and not new else "changed"
+            bucket=samples.setdefault(group,[])
+            key=(group," ".join(title.casefold().split()),tuple(sorted(old_categories)),tuple(sorted(new_categories)))
+            if len(bucket)<30 and key not in sample_keys:
+                sample_keys.add(key)
+                bucket.append({"group":group,"title":" ".join(title.split())[:500],
+                    "source":str(item.get("source") or "")[:150],"url":url[:2000],
+                    "legacy":old,"shadow":new,"reason":reason})
     return {"status":"shadow_only","counts":dict(counters),
             "added_categories":dict(added),"removed_categories":dict(removed),
-            "old_only_reasons":dict(reasons)}
+            "old_only_reasons":dict(reasons),"review_samples":[x for group in sorted(samples) for x in samples[group]]}
 
 def self_test():
     cases=[
@@ -107,6 +119,9 @@ def self_test():
     item={"title":"Example cuts full-year guidance","url":"https://example.com/a"}
     result=compare({"items":[item,item]})
     assert result["counts"]["headlines"]==1 and result["counts"]["new_only"]==1
+    assert len(result["review_samples"])==1 and result["review_samples"][0]["group"]=="new_only"
+    many=compare({"items":[{"title":f"Example {i} cuts full-year guidance","url":f"https://example.com/{i}"} for i in range(40)]})
+    assert len(many["review_samples"])==30 and many["counts"]["new_only"]==40
     print("Risk event shadow tests passed")
 
 if __name__=="__main__":
@@ -116,4 +131,7 @@ if __name__=="__main__":
     else:
         source=Path("history/news.json" if Path("history/news.json").exists() else "news.json")
         result=compare(json.loads(source.read_text(encoding="utf-8")))
+        samples=result.pop("review_samples")
         print("Risk event shadow: "+json.dumps(result,sort_keys=True,ensure_ascii=False))
+        for sample in samples:
+            print("Risk event review sample: "+json.dumps(sample,ensure_ascii=True))
