@@ -1,6 +1,13 @@
 name: Market news
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'challenge.html'
+      - 'challenge-weekly.json'
+      - '.github/workflows/news.yml'
+      - 'scripts/test_challenge.mjs'
   schedule:
     - cron: '17 */2 * * *'
 permissions:
@@ -15,6 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - name: Test challenge report and private journal
+        run: node scripts/test_challenge.mjs
       - name: Test EU disclosure schema
         run: python3 scripts/test_eu_filings.py
       - name: Test short position analysis
@@ -332,7 +341,7 @@ jobs:
         run: python3 scripts/test_insider_public.py
       - name: Prepare public insider dashboard placeholder
         run: python3 scripts/insider_public.py
-      - run: mkdir -p site && cp insider-dashboard.json index.html news.json insider.json risk.json risk_identity_shadow.json opportunity.json filings.json eu_filings.json short_public.json isin_candidates.json isin_cik_candidates.json site/
+      - run: mkdir -p site && cp insider-dashboard.json index.html challenge.html challenge-weekly.json news.json insider.json risk.json risk_identity_shadow.json opportunity.json filings.json eu_filings.json short_public.json isin_candidates.json isin_cik_candidates.json site/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
