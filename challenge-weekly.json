@@ -1,0 +1,40 @@
+{
+  "week": 0,
+  "updated": "2026-12-29",
+  "summary": "Start der Beobachtungsphase. Kein Kauf allein aufgrund eines hohen Analystenziels; Einstieg erst nach Prüfung des aktuellen EUR-Kurses, der Gebühren, des Spreads und der neuesten Unternehmensmeldungen. Die folgenden Referenzkurse sind US-Schlusskurse vom 28.12.2026, keine Live-Kaufkurse.",
+  "candidates": [
+    {
+      "name": "CEVA",
+      "ticker": "CEVA",
+      "isin": "US1572101053",
+      "price": "24,81 USD (28.12.2026)",
+      "entry": "Beobachten; EUR-Kaufkurs und Spread vorab prüfen",
+      "catalyst": "KI-Lizenzgeschäft und steigende Modem-Lizenzgebühren; nächste Quartalszahlen abwarten.",
+      "risk": "Hohe Gewinnerwartungen; Lizenzverträge können sich verzögern.",
+      "source": "https://www.ceva-ip.com/press/ceva-inc-announces-third-quarter-2026-financial-results/",
+      "status": "Beobachten"
+    },
+    {
+      "name": "Intuitive Machines",
+      "ticker": "LUNR",
+      "isin": "US46125A1007",
+      "price": "9,52 USD (28.12.2026)",
+      "entry": "Beobachten; kein Kauf ohne aktuelle Nachrichtenprüfung",
+      "catalyst": "Auftragsumsetzung und geplante Mond-/Satellitenmissionen 2027.",
+      "risk": "Negativer freier Cashflow über die letzten zwölf Monate sowie Verwässerungs- und Missionsrisiko.",
+      "source": "https://investors.intuitivemachines.com/news-releases/news-release-details/intuitive-machines-reports-third-quarter-2026-financial-results",
+      "status": "Beobachten"
+    },
+    {
+      "name": "Applied Digital",
+      "ticker": "APLD",
+      "isin": "US0381692070",
+      "price": "11,91 USD (28.12.2026)",
+      "entry": "Abwarten: Quartalszahlen und Finanzierung",
+      "catalyst": "Nächster Quartalsbericht voraussichtlich 07.01.2027; Ausbau von KI-Rechenzentren.",
+      "risk": "Sehr hoher Kapitalbedarf und Verschuldung; Kurszielsenkungen.",
+      "source": "https://ir.applieddigital.com/news-events/press-releases/detail/163/applied-digital-reports-fiscal-first-quarter-2027-results",
+      "status": "Abwarten"
+    }
+  ]
+}
